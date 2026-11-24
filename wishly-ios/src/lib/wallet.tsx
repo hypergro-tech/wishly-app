@@ -16,6 +16,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState, Platform } from 'react-native'
 
 import { b44, realSongs } from '@/api/base44Client'
+import { adPurchase } from '@/lib/adEvents'
 import { useSession } from '@/api/session'
 import { CURRENCY, PLANS, SONGS_PER_MONTH, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
@@ -205,7 +206,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const sku = planById(id).productId
       const done = new Promise<void>((resolve, reject) => { pending.current = { sku, resolve, reject } })
       await IAP.requestPurchase({ request: { apple: { sku } }, type: id === 'song' ? 'in-app' : 'subs' })
-      return done
+      await done
+      adPurchase(id, prices[id] ?? usPrice(id)) // Apple confirmed it and the backend recorded it.
+      return
     }
     if (launched) throw new Error('The App Store isn’t available right now')
     await wait(900) // stands in for Apple's purchase sheet

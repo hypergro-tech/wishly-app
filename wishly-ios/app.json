@@ -3,7 +3,7 @@
     "name": "Wishly",
     "slug": "wishly",
     "owner": "hypergro",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wishly",
@@ -50,7 +50,19 @@
       "expo-sharing",
       "expo-image",
       "expo-status-bar",
-      "expo-iap"
+      "expo-iap",
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "1035682002881550",
+          "displayName": "Wishly",
+          "scheme": "fb1035682002881550",
+          "isAutoInitEnabled": true,
+          "autoLogAppEventsEnabled": true,
+          "advertiserIDCollectionEnabled": false,
+          "iosUserTrackingPermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
