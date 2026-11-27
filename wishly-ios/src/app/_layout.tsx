@@ -11,7 +11,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SessionProvider, useSession } from '@/api/session'
 import { AnalyticsProvider } from '@/lib/analytics'
 import { DraftProvider } from '@/lib/draft'
+import { listOrders } from '@/api/orders'
 import { useOpenedNotification } from '@/lib/notifications'
+import { songOrdered, startReminders } from '@/lib/reminders'
 import { PlayerProvider } from '@/lib/player'
 import { SongReadyProvider } from '@/lib/songReady'
 import { WalletProvider } from '@/lib/wallet'
@@ -51,7 +53,7 @@ export default function RootLayout() {
 }
 
 function RootStack() {
-  const { ready } = useSession()
+  const { ready, user } = useSession()
 
   useEffect(() => {
     // Previews should play even with the ring/silent switch on silent.
@@ -61,6 +63,13 @@ function RootStack() {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
   }, [ready])
+
+  // Quiet notifications, and reminders for anyone who leaves before their
+  // first song. Someone whose account already has songs never gets them.
+  useEffect(startReminders, [])
+  useEffect(() => {
+    if (user) listOrders().then((o) => { if (o.length) songOrdered() }).catch(() => {})
+  }, [user])
 
   // Tapping "your song is ready" opens that song, whether the app was
   // closed or in the background.

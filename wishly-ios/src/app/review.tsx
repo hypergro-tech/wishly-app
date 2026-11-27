@@ -12,6 +12,7 @@ import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine
 import { filledMemories, useDraft } from '@/lib/draft'
 import { wait } from '@/lib/motion'
 import { shouldAskForNotifications } from '@/lib/notifications'
+import { songOrdered } from '@/lib/reminders'
 import { honourees } from '@/lib/names'
 import { forWhom, pronoun } from '@/lib/songs'
 import { generateSongPayload, songInputs } from '@shared/songPipeline'
@@ -71,6 +72,7 @@ export default function Review() {
         wait(700),
       ])
       track('song_ordered', { occasion: draft.occasion })
+      songOrdered()
       await wallet.spendSong().catch(() => {})
       setPlacing(false)
       setPlaced(true)
