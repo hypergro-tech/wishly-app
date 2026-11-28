@@ -75,6 +75,8 @@ export async function creditsOf(admin: Admin, buyer: string) {
     plan_songs_left: planSongsLeft,
     singles,
     songs_left: planSongsLeft + singles,
+    // Has paid before (not counting refunds): no first-time offer.
+    bought_before: purchases.length > 0,
   }
 }
 

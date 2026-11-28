@@ -7,9 +7,11 @@ import { placeOrder, rememberPushToken } from '@/api/orders'
 import { useSession, type User } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
+import { LyricsPreview } from '@/components/LyricsPreview'
 import { Accent, Body, Button, Card, CheckCircle, Footer, SpeakPill, success, tap } from '@/components/ui'
 import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine } from '@/lib/catalog'
 import { filledMemories, useDraft } from '@/lib/draft'
+import { forgetPreview, type Preview } from '@/lib/lyricPreview'
 import { wait } from '@/lib/motion'
 import { shouldAskForNotifications } from '@/lib/notifications'
 import { songOrdered } from '@/lib/reminders'
@@ -36,6 +38,8 @@ export default function Review() {
   const [confirmed, setConfirmed] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [placed, setPlaced] = useState(false)
+  // The lyrics written before paying, if they asked to read them.
+  const [preview, setPreview] = useState<Preview | null>(null)
   const r = draft.recipient
   const her = pronoun(draft, 'her')
   const she = pronoun(draft, 'she')
@@ -68,17 +72,18 @@ export default function Review() {
       const payload = generateSongPayload(songInputs(brief))
       // The button turns into a spinner, then a tick, before the song opens.
       const [order] = await Promise.all([
-        placeOrder(brief, payload),
+        placeOrder(brief, payload, preview?.id),
         wait(700),
       ])
-      track('song_ordered', { occasion: draft.occasion })
-      songOrdered()
+      track('song_ordered', { occasion: draft.occasion, read_lyrics: Boolean(preview) })
+      songOrdered(draft.occasion)
       await wallet.spendSong().catch(() => {})
       setPlacing(false)
       setPlaced(true)
       success()
       await wait(550)
       reset()
+      forgetPreview()
       router.replace(`/song/${order.id}`)
       if (await shouldAskForNotifications()) router.push({ pathname: '/notify', params: { name: forWhom(order), id: order.id } })
       else rememberPushToken(order.id)
@@ -147,6 +152,8 @@ export default function Review() {
           />
         </View>
 
+        <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} />
+
         <Card style={{ marginTop: 12, gap: 14 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={[type.bold, { fontSize: 19, color: colors.text }]}>{CORE_PACKAGE.name}</Text>
@@ -193,7 +200,7 @@ export default function Review() {
             <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>Ready in a few minutes</Text>
           </View>
           <Button
-            label="Create song"
+            label={preview ? 'Hear it sung' : 'Create song'}
             icon={<Spark size={18} color={colors.ink} />}
             disabled={!confirmed}
             busy={placing}

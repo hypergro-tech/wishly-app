@@ -1,0 +1,30 @@
+// Lyrics written before paying (base44/functions/previewLyrics), so the buyer
+// can read their song first. makeSong sings these exact words once the song is
+// paid for, if the order's names and occasion still match. Only the backend
+// reads or writes these; the app gets the words back from previewLyrics.
+{
+  "name": "LyricPreview",
+  "type": "object",
+  "title": "Lyric preview",
+  "description": "Lyrics written for a song before it's paid for",
+  "properties": {
+    "install": { "type": "string", "maxLength": 64 }, // the app install that asked (random id on the phone)
+    "names": { "type": "string" }, // "Emma" or "Emma & Jake", as makeSong compares them
+    "occasion": { "type": "string" },
+    "title": { "type": "string" },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": { "label": { "type": "string" }, "lines": { "type": "array", "items": { "type": "string" } } }
+      }
+    }
+  },
+  "required": ["names", "sections"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

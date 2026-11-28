@@ -12,6 +12,7 @@
 // base44/shared/launch.ts, read through getCredits) there are no test
 // purchases at all: only Apple's.
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import * as Clipboard from 'expo-clipboard'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, Platform } from 'react-native'
 
@@ -20,6 +21,7 @@ import { adPurchase } from '@/lib/adEvents'
 import { useSession } from '@/api/session'
 import { CURRENCY, PLANS, SONGS_PER_MONTH, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
+import { rememberOffer } from '@/lib/reminders'
 
 // expo-iap is native code: only in the iPhone app, never the web preview.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -36,7 +38,14 @@ type Credits = {
   plan_songs_left: number
   singles: number
   songs_left: number
+  bought_before?: boolean
+  // The first-time discount to show (base44/shared/offer.ts), or null.
+  offer?: Offer | null
 }
+
+// One song: an App Store offer code for people who have never bought.
+// Monthly and yearly: Apple's introductory price for new subscribers.
+export type Offer = { code: string; percent: number }
 
 // Thrown when the buyer closes Apple's sheet: not an error to show.
 export class PurchaseCancelled extends Error {}
@@ -96,6 +105,14 @@ type Wallet = {
   // What Apple charges for it in the buyer's App Store country (pounds in
   // the UK, rupees in India…); the US price until the store answers.
   price: (id: PlanId) => Price
+  // The first-time discount, while it's on and they've never bought.
+  offer: Offer | null
+  // A plan's first-period price for this buyer ("$36.99"), when Apple has an
+  // introductory offer and they've never subscribed; else null.
+  introPrice: (id: PlanId) => string | null
+  // One song with the offer code: copies the code, opens Apple's code sheet,
+  // and resolves once the song is paid for.
+  redeemSong: () => Promise<void>
 }
 
 const WalletContext = createContext<Wallet | null>(null)
@@ -105,6 +122,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   // Apple's store: on once the products load. Credits come from the backend.
   const [storeOn, setStoreOn] = useState(false)
   const [prices, setPrices] = useState<Partial<Record<PlanId, Price>>>({})
+  const [intro, setIntro] = useState<Partial<Record<PlanId, string>>>({})
   const [credits, setCredits] = useState<Credits | null>(null)
   const pending = useRef<{ sku: string; resolve: () => void; reject: (e: unknown) => void } | null>(null)
   const userRef = useRef(user)
@@ -177,6 +195,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           if (s?.displayPrice) local[p.id] = { amount: typeof s.price === 'number' ? s.price : null, currency: s.currency || CURRENCY, label: s.displayPrice }
         }
         if (live) setPrices(local)
+        // Introductory prices, for buyers Apple says can still have one.
+        const intros: Partial<Record<PlanId, string>> = {}
+        for (const p of PLANS.filter((x) => x.per)) {
+          const s = (plans ?? []).find((x) => x.id === p.productId) as { subscriptionGroupIdIOS?: string | null; subscriptionOffers?: { type: string; displayPrice: string }[] | null } | undefined
+          const offer = s?.subscriptionOffers?.find((o) => o.type === 'introductory')
+          if (!offer?.displayPrice || !s?.subscriptionGroupIdIOS) continue
+          const eligible = await IAP.isEligibleForIntroOfferIOS(s.subscriptionGroupIdIOS).catch(() => false)
+          if (eligible) intros[p.id] = offer.displayPrice
+        }
+        if (live) setIntro(intros)
       } catch {
         if (live) setStoreOn(false) // No products yet: test purchases instead.
       }
@@ -218,6 +246,30 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await save({ ...w, plan: { id, since: new Date().toISOString() }, used: { month: 0, count: 0 } })
   }
 
+  // One song with the offer code. Apple's code sheet only sometimes says what
+  // was bought, so after it closes this waits for the purchase to arrive, then
+  // checks the store and the backend's count.
+  async function redeemSong() {
+    const offer = credits?.offer
+    if (!storeOn || !IAP || !offer) throw new Error('The offer isn’t available right now')
+    if (!userRef.current) throw new SignInFirst('Sign in first')
+    const before = credits?.songs_left ?? 0
+    await Clipboard.setStringAsync(offer.code).catch(() => {})
+    const done = new Promise<void>((resolve, reject) => { pending.current = { sku: SONG_SKU, resolve, reject } })
+    done.catch(() => {})
+    await IAP.openRedeemOfferCode()
+    const arrived = await Promise.race([done.then(() => true, () => false), wait(20000).then(() => false)])
+    if (pending.current?.sku === SONG_SKU) pending.current = null
+    if (!arrived) {
+      const found = await IAP.getAvailablePurchases().catch(() => [])
+      for (const p of found) await settle(p).catch(() => {})
+    }
+    const next = await call('getCredits').catch(() => null)
+    if (next) setCredits(next)
+    if ((next?.songs_left ?? 0) <= before && !arrived) throw new PurchaseCancelled()
+    adPurchase('song', prices.song ?? usPrice('song'))
+  }
+
   // Apple asks for a way to get back what was bought on another device or
   // after reinstalling. The test store only has what's on this phone.
   async function restore() {
@@ -248,6 +300,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     throw new Error('No songs left')
   }
 
+  // The reminders mention the first-time code only while it's theirs to use.
+  const offerNow = storeOn && credits?.required === true ? credits.offer ?? null : null
+  const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}` : ''
+  useEffect(() => {
+    if (credits) rememberOffer(offerNow)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerKey, Boolean(credits)])
+
   const left = planSongsLeft(saved)
   const launched = credits?.required === true
   const real = storeOn && credits
@@ -272,6 +332,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       fn?.()
     },
     price: (id) => prices[id] ?? usPrice(id),
+    offer: real && launched ? credits.offer ?? null : null,
+    introPrice: (id) => (real && launched && credits.offer ? intro[id] ?? null : null),
+    redeemSong,
   }
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>
 }

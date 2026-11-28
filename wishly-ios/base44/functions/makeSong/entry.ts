@@ -50,7 +50,11 @@ export default async function (req: Request) {
     if (claim) return Response.json({ error: claim }, { status: 409 })
 
     const { story, mood } = songInputs(order)
-    const lyrics = { prompt: buildLyricPrompt(story, mood, story.occasion), schema: LYRICS_SCHEMA }
+    // The lyrics the buyer read before paying are the ones sung (the first
+    // version only: a correction can change a name, so it's written afresh).
+    const previewed = await previewedLyrics(admin, order)
+    if (previewed) order.song = { ...order.song, ...previewed }
+    const lyrics = previewed ? null : { prompt: buildLyricPrompt(story, mood, story.occasion), schema: LYRICS_SCHEMA }
     try {
       return Response.json({ done: true, ...(await produce(admin, order, { gemini }, lyrics)) })
     } catch (error) {
@@ -65,6 +69,20 @@ export default async function (req: Request) {
     console.error('makeSong failed before singing', error)
     return Response.json({ error: 'Something went wrong. Try again in a moment.' }, { status: 500 })
   }
+}
+
+// The preview the buyer saw (LyricPreview, written by previewLyrics), if it
+// still matches the order: same names and occasion, first version, and made in
+// the last 30 days. The app only sends the preview's id; the words come from here.
+// deno-lint-ignore no-explicit-any
+async function previewedLyrics(admin: any, order: Order) {
+  const id = order.lyrics_preview_id
+  if (typeof id !== 'string' || !id || (order.song_version || 1) > 1) return null
+  const p = await admin.entities.LyricPreview.get(id).catch(() => null)
+  if (!p?.sections?.length) return null
+  const fresh = Date.now() - new Date(p.created_date).getTime() < 30 * 24 * 60 * 60 * 1000
+  if (!fresh || p.names !== together(order.recipient, '&') || p.occasion !== (order.occasion || '')) return null
+  return { ...(p.title ? { title: p.title } : {}), sections: p.sections }
 }
 
 // A run is longer than Base44's 5-minute limit only if it crashed.

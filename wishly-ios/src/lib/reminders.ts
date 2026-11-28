@@ -1,68 +1,99 @@
-// Reminders for people who haven't made a song yet (Kakuli, 27 Nov 2026).
+// Reminders, set on the phone itself (local notifications: no address is sent
+// anywhere). Kakuli, 27–28 Nov 2026.
 //
-// - Quiet notifications from the first open: iOS "provisional" permission,
-//   granted without a pop-up. These land in Notification Centre only, with
-//   no banner or sound, and the person can keep them or turn them off there.
-//   The real "Turn on notifications" ask after the first song still shows
-//   (provisional reads as not granted yet, see lib/notifications).
-// - Each time someone leaves the app before their first song, two reminders
-//   are set on the phone: the next day and three days later, at a friendly
-//   hour. Coming back cancels them; leaving again sets them afresh, so
-//   nobody gets more than two per time away.
-// - Placing the first song stops them for good on this phone.
-// Local notifications only: no address is sent anywhere.
+// Quiet notifications from the first open: iOS "provisional" permission,
+// granted without a pop-up, lands in Notification Centre only. Home also asks
+// once for full notifications (lib/notifications, the welcome ask).
+//
+// Each time the app goes to the background, the next eight weeks are planned
+// afresh; opening the app cancels what's waiting, so nothing arrives while
+// someone is using it. Only the six occasions Wishly makes songs for.
+//
+// 1. What they did (until their first song):
+//    - left at the payment page: 2 hours, 1 day and 3 days later
+//    - left halfway through a song: 1 and 3 days later
+//    - never started: 1 and 3 days later
+// 2. The calendar: Christmas (10 and 18 Dec), Valentine's Day (7 and 11 Feb),
+//    skipped for an occasion they've already made a song for this year.
+// 3. The circle, every 5 days, in turn: an occasion ("Anniversary coming
+//    up?", rotating Birthday, Anniversary, Wedding, Milestone), the
+//    first-time code (only before they've bought), and "your song is still
+//    waiting" (only with an unfinished song). Each kind comes round every 15
+//    days. Paused around Christmas and Valentine's.
+//
+// At most one a day and three a week, always between 10 am and 7 pm on the
+// phone's clock. Profile's switch turns them all off.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Notifications from 'expo-notifications'
 import { AppState, Platform } from 'react-native'
 
+import { hasPreview } from './lyricPreview'
+import { plan, type State } from './reminderPlan'
 import { together } from './names'
+import { REMINDERS_OFF, saveDevice } from './notifications'
+import { seen } from './once'
 
-const ORDERED = 'wishly:ordered'
+const ORDERED = 'wishly:ordered' // placed a song on this phone
+const AT_PAYMENT = 'wishly:at-payment' // reached the payment page with a song filled in
+const OFFER = 'wishly:offer' // the first-time offer, while they can still use it
+const MADE = 'wishly:made' // occasions they've made a song for, by year
 const DRAFT_KEY = 'wishly:draft' // lib/draft keeps the song being made here
 const KIND = 'reminder'
 // iOS: never asked about notifications (IosAuthorizationStatus.NOT_DETERMINED).
 const NOT_DETERMINED = 0
 
-// Testing only (web preview / simulator): minutes instead of days.
-const TEST_MINUTES = Number(process.env.EXPO_PUBLIC_REMINDER_TEST_MINUTES) || 0
+// ---------------------------------------------------------------------------
+// What the app tells this file
 
-const DAY = 24 * 60 * 60 * 1000
-
-// `days` from now, moved into 10 am to 7 pm on the phone's clock.
-function friendlyTime(days: number, now = new Date()): Date {
-  if (TEST_MINUTES) return new Date(now.getTime() + days * TEST_MINUTES * 60 * 1000)
-  const at = new Date(now.getTime() + days * DAY)
-  if (at.getHours() < 10) at.setHours(10, 0, 0, 0)
-  else if (at.getHours() >= 19) at.setHours(19, 0, 0, 0)
-  return at
-}
-
-type Reminder = { title: string; body: string }
-
-// Who the unfinished song is for ("Emma", "Emma and Jake"), if they got that far.
-async function draftName(): Promise<string> {
-  try {
-    const raw = await AsyncStorage.getItem(DRAFT_KEY)
-    const r = raw ? JSON.parse(raw)?.recipient : null
-    return r?.name?.trim() ? together(r, 'and') : ''
-  } catch {
-    return ''
+// The first song is placed: no more "finish your song" reminders, and no
+// reminders for that occasion again this year.
+export function songOrdered(occasion?: string) {
+  AsyncStorage.multiSet([[ORDERED, '1'], [AT_PAYMENT, '']]).catch(() => {})
+  if (occasion) {
+    const year = new Date().getFullYear()
+    AsyncStorage.getItem(MADE)
+      .then((raw) => {
+        const made: string[] = raw ? JSON.parse(raw) : []
+        const key = `${occasion}:${year}`
+        if (!made.includes(key)) return AsyncStorage.setItem(MADE, JSON.stringify([...made, key]))
+      })
+      .catch(() => {})
   }
 }
 
-export function reminderTexts(name: string, at: Date[]): Reminder[] {
-  // The Christmas line runs until 22 Dec, while a song can still be a gift.
-  const christmas = (d: Date) => d.getMonth() === 10 || (d.getMonth() === 11 && d.getDate() <= 22)
-  // A couple ("Emma and Jake") hears both names.
-  const names = name.includes(' and ') ? 'their names' : `${name}’s name`
-  const first: Reminder = name
-    ? { title: `Your song for ${name} is waiting 🎵`, body: `You’ve done the hard part. Finish it and hear ${names} sung in a one-minute song.` }
-    : { title: 'Who would love a song with their name in it? 🎁', body: 'Add their name and a few memories, and Wishly turns it into a one-minute song.' }
-  const second: Reminder = christmas(at[1])
-    ? { title: 'Christmas is coming 🎄', body: name ? `Give ${name} a song no one else can. It only takes a few minutes.` : 'Give someone a song no one else can: their name, your memories, sung.' }
-    : { title: name ? `${name}’s song is still waiting 🎵` : 'Make someone’s day with a song 🎁', body: name ? 'Pick up where you left off. It only takes a few minutes.' : 'Their name, your memories, sung in a one-minute song.' }
-  return [first, second]
+// The payment page opened for a filled-in song.
+export const reachedPayment = () => AsyncStorage.setItem(AT_PAYMENT, '1').catch(() => {})
+
+// The first-time offer they can use (wallet.offer), or null once they've bought.
+export function rememberOffer(offer: { code: string; percent: number } | null) {
+  if (offer) AsyncStorage.setItem(OFFER, JSON.stringify(offer)).catch(() => {})
+  else AsyncStorage.removeItem(OFFER).catch(() => {})
 }
+
+async function readState(): Promise<State> {
+  const [[, draftRaw], [, ordered], [, atPayment], [, offerRaw], [, madeRaw]] = await AsyncStorage.multiGet([DRAFT_KEY, ORDERED, AT_PAYMENT, OFFER, MADE])
+  let name = ''
+  let started = false
+  try {
+    const d = draftRaw ? JSON.parse(draftRaw) : null
+    name = d?.recipient?.name?.trim() ? together(d.recipient, 'and') : ''
+    started = Boolean(name || d?.occasion)
+  } catch {
+    // A draft that can't be read is no draft.
+  }
+  return {
+    name,
+    started,
+    ordered: Boolean(ordered),
+    atPayment: Boolean(atPayment) && Boolean(name),
+    preview: Boolean(name) && (await hasPreview()),
+    offer: offerRaw ? JSON.parse(offerRaw) : null,
+    made: madeRaw ? JSON.parse(madeRaw) : [],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Scheduling
 
 async function cancelReminders() {
   try {
@@ -74,16 +105,13 @@ async function cancelReminders() {
 }
 
 async function scheduleReminders() {
-  if (await AsyncStorage.getItem(ORDERED).catch(() => null)) return
   await cancelReminders()
-  const now = new Date()
-  const at = [friendlyTime(1, now), friendlyTime(3, now)]
-  const texts = reminderTexts(await draftName(), at)
+  if (await seen(REMINDERS_OFF)) return
   try {
-    for (let i = 0; i < at.length; i++) {
+    for (const p of plan(await readState())) {
       await Notifications.scheduleNotificationAsync({
-        content: { ...texts[i], data: { kind: KIND, url: '/create' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at[i] },
+        content: { title: p.title, body: p.body, data: { kind: KIND, url: '/create' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at },
       })
     }
   } catch {
@@ -101,6 +129,7 @@ export function startReminders(): () => void {
         return Notifications.requestPermissionsAsync({ ios: { allowProvisional: true, allowAlert: true, allowBadge: true, allowSound: true } })
       }
     })
+    .then(() => saveDevice())
     .catch(() => {})
   cancelReminders() // they're here now
   const sub = AppState.addEventListener('change', (state) => {
@@ -108,10 +137,4 @@ export function startReminders(): () => void {
     else if (state === 'active') cancelReminders()
   })
   return () => sub.remove()
-}
-
-// The first song is placed (or the account already has songs): no more reminders.
-export function songOrdered() {
-  AsyncStorage.setItem(ORDERED, '1').catch(() => {})
-  cancelReminders()
 }
