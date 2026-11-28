@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSession } from '@/api/session'
 import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { ChevronRightIcon } from '@/components/icons'
+import { OfferStrip } from '@/components/Offer'
 import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
 import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
@@ -86,6 +87,8 @@ export default function Profile() {
             <Button label="Sign in" size="md" onPress={() => router.push('/sign-in')} style={{ marginTop: 14 }} />
           </View>
         )}
+
+        <OfferStrip startsSong />
 
         <Section title="Your plan">
           <Row
