@@ -22,6 +22,7 @@ import { shouldAskWelcome } from '@/lib/notifications'
 import { exampleTrack, usePlayer } from '@/lib/player'
 import { forWhom, orderCover, songTitle } from '@/lib/songs'
 import { useWallet } from '@/lib/wallet'
+import { OfferCard } from '@/components/Offer'
 import { colors, tint, type, shade } from '@/theme'
 
 // Examples without a photo are listed under the occasion tiles.
@@ -121,25 +122,8 @@ export default function Home() {
           )}
         </View>
 
-        {wallet.offer ? (
-          // The first-time offer (base44/shared/offer.ts): only for people
-          // who've never bought, and gone once they do. The code is used on
-          // the payment page, after making the song.
-          <Squish ph-label="Home: Welcome offer"
-            accessibilityRole="button"
-            accessibilityLabel={`First song ${wallet.offer.percent}% off with code ${wallet.offer.code}. Start a song.`}
-            to={0.97}
-            onPress={() => { tap(); router.navigate('/create') }}
-            style={{ marginTop: 14, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.butter, flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          >
-            <Text style={{ fontSize: 20 }}>🎁</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.bold, { fontSize: 15, color: colors.ink }]}>First song {wallet.offer.percent}% off</Text>
-              <Text style={[type.regular, { marginTop: 1, fontSize: 13, color: colors.ink }]}>Use code <Text style={type.bold}>{wallet.offer.code}</Text> when you pay</Text>
-            </View>
-            <ArrowIcon size={16} color={colors.ink} />
-          </Squish>
-        ) : null}
+        {/* The first-time offer (components/Offer), while it's theirs to use. */}
+        <OfferCard style={{ marginHorizontal: 16 }} />
 
         <Title style={{ marginTop: 20, marginHorizontal: 20 }}>
           {firstVisit ? 'Welcome to Wishly' : first ? `${greeting()}, ${first}` : greeting()}

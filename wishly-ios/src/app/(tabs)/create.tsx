@@ -7,6 +7,7 @@ import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Spark } from '@/components/brand'
+import { OfferStrip } from '@/components/Offer'
 import { StoryCards, StoryTip } from '@/components/StoryCards'
 import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { Squish } from '@/components/motion'
@@ -121,6 +122,8 @@ function CreateForm() {
               </Pressable>
             )}
           </View>
+
+          <OfferStrip style={{ marginTop: 14 }} />
 
           <Section title="Who’s it for?">
             <Field label="Their name, as it’s written" big value={r.name} onChangeText={(name) => set('recipient', { name })} placeholder="e.g. Grace" autoCapitalize="words" autoCorrect={false} />

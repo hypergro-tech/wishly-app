@@ -29,8 +29,12 @@ try {
 export async function shouldAskForNotifications() {
   if (await seen(NOTIFY_ASKED)) return false
   try {
-    const { granted, canAskAgain } = await Notifications.getPermissionsAsync()
-    return !granted && canAskAgain
+    // Quiet notifications (iOS "provisional", from the first open) count as
+    // granted but show no banner, so they're still worth asking about: iOS
+    // shows its pop-up when an app with quiet notifications asks for full ones.
+    const p = await Notifications.getPermissionsAsync()
+    if (p.ios?.status === 3) return true
+    return !p.granted && p.canAskAgain
   } catch {
     return false // Not available here (e.g. the web preview).
   }
@@ -133,6 +137,9 @@ export async function shouldAskWelcome() {
   if (Platform.OS === 'web' || (await seen(WELCOME_ASKED))) return false
   try {
     const p = await Notifications.getPermissionsAsync()
+    // Quiet (provisional) reads as "can't ask again", but iOS does ask for
+    // full notifications then (28 Nov 2026: the ask never showed on her phone).
+    if (p.ios?.status === QUIET) return true
     return p.ios?.status !== ALLOWED && p.ios?.status !== DENIED && p.canAskAgain
   } catch {
     return false

@@ -15,7 +15,7 @@ import { BigPlay, LyricView, Scrubber, SkipButton, useFollowLyrics } from '@/com
 import { SongFeedback } from '@/components/SongFeedback'
 import { Accent, Body, Button, Card, CheckCircle, Chip, Eyebrow, Footer, say, success, tap } from '@/components/ui'
 import { MOODS, OCCASION_TONES } from '@/lib/catalog'
-import { usePop } from '@/lib/motion'
+import { wait, usePop } from '@/lib/motion'
 import { markSeen, seen } from '@/lib/once'
 import { usePlayer, useTrack } from '@/lib/player'
 import { honourees } from '@/lib/names'
@@ -31,7 +31,20 @@ export default function SongScreen() {
   const [busy, setBusy] = useState(false)
 
   // Reload when coming back, e.g. after a correction or message sheet closes.
-  useFocusEffect(useCallback(() => { getOrder(id).then(setOrder, () => setMissing(true)) }, [id]))
+  // Opened from a notification, the phone may still be getting back online,
+  // so a failed load is tried again a few times before saying it's missing
+  // (28 Nov 2026: "We couldn't find that song" for a song that was ready).
+  useFocusEffect(useCallback(() => {
+    let live = true
+    const load = async () => {
+      for (let i = 0; i < 4 && live; i++) {
+        try { const o = await getOrder(id); if (live) setOrder(o); return } catch { await wait(1500) }
+      }
+      if (live) setMissing(true)
+    }
+    load()
+    return () => { live = false }
+  }, [id]))
   // Wake the gift link maker while they listen, so sending is quick.
   useEffect(wakeGiftLink, [])
 

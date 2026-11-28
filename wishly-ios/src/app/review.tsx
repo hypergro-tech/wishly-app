@@ -8,6 +8,7 @@ import { useSession, type User } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
 import { LyricsPreview } from '@/components/LyricsPreview'
+import { OfferStrip } from '@/components/Offer'
 import { Accent, Body, Button, Card, CheckCircle, Footer, SpeakPill, success, tap } from '@/components/ui'
 import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine } from '@/lib/catalog'
 import { filledMemories, useDraft } from '@/lib/draft'
@@ -153,6 +154,8 @@ export default function Review() {
         </View>
 
         <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} />
+
+        {wallet.songsLeft > 0 ? null : <OfferStrip style={{ marginTop: 12 }} />}
 
         <Card style={{ marginTop: 12, gap: 14 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

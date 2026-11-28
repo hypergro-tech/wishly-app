@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { listOrders, type Order } from '@/api/orders'
 import { useSession } from '@/api/session'
 import { Spark } from '@/components/brand'
+import { OfferStrip } from '@/components/Offer'
 import Cover from '@/components/Cover'
 import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { ChevronRightIcon } from '@/components/icons'
@@ -53,6 +54,7 @@ export default function MySongs() {
         refreshControl={<RefreshControl tintColor={colors.muted} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} />}
       >
         <Title size={34}>My songs</Title>
+        <OfferStrip startsSong />
 
         {needsSignIn ? (
           <Empty title="Your songs, on any device." body="Sign in to hear the songs you’ve made." action="Sign in" onPress={() => router.push('/sign-in')} />
