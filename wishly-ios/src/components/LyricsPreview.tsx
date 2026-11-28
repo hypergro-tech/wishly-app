@@ -16,11 +16,12 @@ import { colors, shade, type } from '@/theme'
 // shows but not the words (the words never reach this screen's text).
 const hiddenWidth = (line: string) => `${Math.min(96, 28 + line.length * 1.4)}%` as const
 
-export function LyricsPreview({ brief, name, allowed, onPreview }: {
+export function LyricsPreview({ brief, name, allowed, onPreview, onFailed }: {
   brief: Brief
   name: string // who it's for, "Emma" or "Emma and Jake"
   allowed: boolean // the Gemini consent switch is on
   onPreview: (p: Preview | null) => void
+  onFailed: () => void // writing failed: Review lets them create the song anyway
 }) {
   const still = useReducedMotion()
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -46,6 +47,7 @@ export function LyricsPreview({ brief, name, allowed, onPreview }: {
       track('lyrics_preview_shown', { occasion: brief.occasion, rewrite: rewrites > 0 })
     } catch (e) {
       setError(e instanceof PreviewError ? e.message : 'We couldn’t write the lyrics just now. Try again in a moment.')
+      onFailed()
     } finally {
       setBusy(false)
     }
@@ -71,14 +73,12 @@ export function LyricsPreview({ brief, name, allowed, onPreview }: {
         <Button
           label={`Write ${name}’s lyrics`}
           trackAs="Write the lyrics"
-          variant="ghost"
-          size="md"
-          icon={<Spark size={16} color={colors.text} />}
+          icon={<Spark size={18} color={colors.ink} />}
           disabled={!allowed}
           onPress={() => write(0)}
           style={{ marginTop: 4 }}
         />
-        {!allowed ? <Body muted size={12} style={{ textAlign: 'center' }}>Turn on the switch above first.</Body> : null}
+        <Body muted size={12} style={{ textAlign: 'center' }}>{allowed ? 'Free. Then you can create the song.' : 'Turn on the switch above first.'}</Body>
       </Card>
     )
   }

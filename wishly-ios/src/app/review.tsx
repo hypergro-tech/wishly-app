@@ -1,8 +1,9 @@
 import { router } from 'expo-router'
 import { track, trackFailure } from '@/lib/analytics'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 
+import { realSongs } from '@/api/base44Client'
 import { placeOrder, rememberPushToken } from '@/api/orders'
 import { useSession, type User } from '@/api/session'
 import { Spark } from '@/components/brand'
@@ -14,7 +15,7 @@ import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine
 import { filledMemories, useDraft } from '@/lib/draft'
 import { forgetPreview, type Preview } from '@/lib/lyricPreview'
 import { wait } from '@/lib/motion'
-import { shouldAskForNotifications } from '@/lib/notifications'
+import { shouldAskForNotifications, shouldAskWelcome } from '@/lib/notifications'
 import { songOrdered } from '@/lib/reminders'
 import { honourees } from '@/lib/names'
 import { forWhom, pronoun } from '@/lib/songs'
@@ -41,6 +42,17 @@ export default function Review() {
   const [placed, setPlaced] = useState(false)
   // The lyrics written before paying, if they asked to read them.
   const [preview, setPreview] = useState<Preview | null>(null)
+  // The song is created after its lyrics are read (Kakuli, 28 Nov 2026), unless
+  // writing them failed, so nobody is stuck. The demo has no lyrics step.
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const canCreate = confirmed && (Boolean(preview) || previewFailed || !realSongs)
+
+  // Ask about reminders here too, if Home hasn't yet: someone who leaves at
+  // the payment page can only be reminded if they said yes first.
+  useEffect(() => {
+    const t = setTimeout(async () => { if (await shouldAskWelcome()) router.push({ pathname: '/notify', params: { kind: 'welcome' } }) }, 900)
+    return () => clearTimeout(t)
+  }, [])
   const r = draft.recipient
   const her = pronoun(draft, 'her')
   const she = pronoun(draft, 'she')
@@ -153,7 +165,7 @@ export default function Review() {
           />
         </View>
 
-        <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} />
+        <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} onFailed={() => setPreviewFailed(true)} />
 
         {wallet.songsLeft > 0 ? null : <OfferStrip style={{ marginTop: 12 }} />}
 
@@ -200,12 +212,12 @@ export default function Review() {
             <Text style={[type.bold, { fontSize: 26, color: colors.text }]}>
               {wallet.songsLeft > 0 ? `${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left` : wallet.price('song').label}
             </Text>
-            <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>Ready in a few minutes</Text>
+            <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{canCreate || !confirmed ? 'Ready in a few minutes' : 'Read the lyrics first'}</Text>
           </View>
           <Button
             label={preview ? 'Hear it sung' : 'Create song'}
             icon={<Spark size={18} color={colors.ink} />}
-            disabled={!confirmed}
+            disabled={!canCreate}
             busy={placing}
             done={placed}
             onPress={create}
