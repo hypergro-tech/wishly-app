@@ -1,9 +1,10 @@
 // Reminders, set on the phone itself (local notifications: no address is sent
 // anywhere). Kakuli, 27–28 Nov 2026.
 //
-// Quiet notifications from the first open: iOS "provisional" permission,
-// granted without a pop-up, lands in Notification Centre only. Home also asks
-// once for full notifications (lib/notifications, the welcome ask).
+// Only full notifications, which pop up like any other app's (Kakuli, 28 Nov
+// 2026: "no quiet ones"). Nothing is asked on the first open; Home and Review
+// ask once ("Never miss a day that matters", lib/notifications), and iOS then
+// shows its own Allow pop-up. Without a yes, nothing is shown.
 //
 // Each time the app goes to the background, the next eight weeks are planned
 // afresh; opening the app cancels what's waiting, so nothing arrives while
@@ -39,8 +40,6 @@ const OFFER = 'wishly:offer' // the first-time offer, while they can still use i
 const MADE = 'wishly:made' // occasions they've made a song for, by year
 const DRAFT_KEY = 'wishly:draft' // lib/draft keeps the song being made here
 const KIND = 'reminder'
-// iOS: never asked about notifications (IosAuthorizationStatus.NOT_DETERMINED).
-const NOT_DETERMINED = 0
 
 // ---------------------------------------------------------------------------
 // What the app tells this file
@@ -110,7 +109,7 @@ async function scheduleReminders() {
   try {
     for (const p of plan(await readState())) {
       await Notifications.scheduleNotificationAsync({
-        content: { title: p.title, body: p.body, data: { kind: KIND, url: '/create' } },
+        content: { title: p.title, body: p.body, sound: 'default', data: { kind: KIND, url: '/create' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: p.at },
       })
     }
@@ -122,15 +121,8 @@ async function scheduleReminders() {
 // Called once the app is up. Returns a stop function for the effect.
 export function startReminders(): () => void {
   if (Platform.OS === 'web') return () => {}
-  Notifications.getPermissionsAsync()
-    .then((p) => {
-      // Only when they've never been asked: quiet notifications, no pop-up.
-      if (p.ios?.status === NOT_DETERMINED) {
-        return Notifications.requestPermissionsAsync({ ios: { allowProvisional: true, allowAlert: true, allowBadge: true, allowSound: true } })
-      }
-    })
-    .then(() => saveDevice())
-    .catch(() => {})
+  // No quiet (provisional) notifications: the welcome ask gets a real yes.
+  saveDevice().catch(() => {})
   cancelReminders() // they're here now
   const sub = AppState.addEventListener('change', (state) => {
     if (state === 'background') scheduleReminders()
