@@ -7,7 +7,12 @@
 // - Taps go by a `ph-label` prop (Button sets one from its label). Text and
 //   accessibility labels on screen aren't read: they can hold names.
 // - A signed-in buyer is known by their Base44 user id only.
-// - No session replay.
+// - Session replay (from 1.0.3, iPhone only) records how screens look and
+//   where people tap, with every piece of text and every text box hidden:
+//   names, memories, lyrics and messages show as grey blocks. No console
+//   logs or network requests go with it. Needs the native
+//   @posthog/react-native-plugin, so it can't arrive by an update to an
+//   older build.
 //
 // EXPO_PUBLIC_POSTHOG_DEBUG=true (web preview, testing): logs each event to
 // the console and sends nothing.
@@ -54,6 +59,19 @@ export const posthog =
         // Crashes and unhandled errors in the app. Console messages aren't sent.
         errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false } },
         before_send: beforeSend as never,
+        enableSessionReplay: !DEBUG,
+        sessionReplayConfig: {
+          // Hides all text on screen, not just what's typed (React Native's
+          // text views included), so no name, memory or lyric is recorded.
+          maskAllTextInputs: true,
+          // The app has no photos of people (only its own artwork), so
+          // images stay visible to keep the replay readable.
+          maskAllImages: false,
+          maskAllSandboxedViews: true,
+          captureLog: false,
+          // Request addresses can hold gift links.
+          captureNetworkTelemetry: false,
+        },
         ...(DEBUG ? { preloadFeatureFlags: false, disableRemoteConfig: true, flushAt: 1 } : {}),
       })
     : null

@@ -14,11 +14,13 @@ Change all three together.
 | Purchases (product, date, Apple transaction id) | Songs and plans paid for | Apple; Base44 | Kept for accounting after deletion |
 | Push address | "Your song is ready" | Base44; Expo push service; Apple | Until the account is deleted |
 | App usage: screens, time per screen, button labels, failed steps, crashes, phone model, app version, Base44 user id | Find what's confusing or broken | PostHog (US) | Up to a year |
+| Screen recordings (iPhone app, from 1.0.3): how screens look and where people tap, with all text and text boxes hidden on the phone; no console logs or network requests | See where people get stuck | PostHog (US) | Up to 90 days |
 | Usage counts per function per day | Rate limits on AI calls | Base44 (Usage entity) | Kept; one row per buyer per function per day |
 
 Not collected: location, contacts, photos, camera, microphone, advertising ids,
 tracking across other apps. Analytics never includes what's typed, names, stories,
-lyrics or messages (see `src/lib/analytics.tsx`).
+lyrics or messages (see `src/lib/analytics.tsx`); screen recordings hide all
+text on screen. Set PostHog's recording retention to 90 days to match.
 
 ## App Store privacy answers (App Store Connect → App Privacy)
 
