@@ -106,6 +106,26 @@ function withWish(song: any, occasion: string, names: string[]) {
   return { ...song, sections }
 }
 
+// Writes the lyrics for an order (or a brief, for the preview before paying):
+// { title, sections }, or null if Gemini gave nothing usable. The names have
+// to be heard, and the song has to end by about 1:10, so lyrics with too few
+// names or over 100 words are written once more (Gemini sometimes stops at
+// three names, or runs long). Throws if Gemini can't be reached.
+export async function writeSongLyrics(order: Order, keys: Keys, lyrics: { prompt: string; schema: object }) {
+  const names = honourees(order.recipient).map((p) => p.name)
+  const occasion = order.occasion || ''
+  // What a milestone celebrates, if the buyer said ("Promotion").
+  const note = occasion === 'Milestone' ? (order.occasion_note || '').trim() : ''
+  // The buyer's own line for a couple's or Christmas song, if they gave one.
+  const line = names.length > 1 || occasion === 'Christmas' ? (order.song_line || '').trim() : ''
+  let written = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini)
+  if (!fits(written, names, occasion, note, line)) {
+    const again = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini).catch(() => null)
+    if (again?.sections?.length && score(again, names, occasion, note, line) > score(written, names, occasion, note, line)) written = again
+  }
+  return written?.sections?.length ? withWish(written, occasion, names) as { title?: string; sections: { label: string; lines: string[] }[] } : null
+}
+
 // Writes the lyrics (if asked), then sings and checks up to three takes.
 // `order.song` is updated in place with the new lyrics. For an anniversary
 // with two names, every name must be heard in the same listen.
@@ -114,20 +134,8 @@ export async function makeTakes(order: Order, keys: Keys, lyrics: { prompt: stri
   const names = people.map((p) => p.name)
   if (lyrics) {
     try {
-      // The names have to be heard, and the song has to end by about 1:10,
-      // so lyrics with too few names or over 100 words are written once more
-      // (Gemini sometimes stops at three names, or runs long).
-      const occasion = order.occasion || ''
-      // What a milestone celebrates, if the buyer said ("Promotion").
-      const note = occasion === 'Milestone' ? (order.occasion_note || '').trim() : ''
-      // The buyer's own line for a couple's or Christmas song, if they gave one.
-      const line = names.length > 1 || occasion === 'Christmas' ? (order.song_line || '').trim() : ''
-      let written = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini)
-      if (!fits(written, names, occasion, note, line)) {
-        const again = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini).catch(() => null)
-        if (again?.sections?.length && score(again, names, occasion, note, line) > score(written, names, occasion, note, line)) written = again
-      }
-      if (written?.sections?.length) order.song = { ...order.song, ...withWish(written, occasion, names) }
+      const written = await writeSongLyrics(order, keys, lyrics)
+      if (written) order.song = { ...order.song, ...written }
     } catch (error) {
       console.error('Writing lyrics failed, singing the template', order.id, error)
     }

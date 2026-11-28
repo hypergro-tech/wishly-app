@@ -1,0 +1,27 @@
+// Phones that allowed notifications, so Wishly can send them news and offers
+// (base44/functions/saveDevice). One row per Expo push address. Only the
+// backend reads or writes these; the app never touches them directly.
+{
+  "name": "Device",
+  "type": "object",
+  "title": "Device",
+  "description": "A phone's push notification address and what it agreed to",
+  "properties": {
+    "token": { "type": "string", "maxLength": 200 }, // ExponentPushToken[…]
+    "install": { "type": "string", "maxLength": 64 }, // random id on the phone
+    "buyer": { "type": "string" }, // the account's email, once signed in
+    // "full" (banners), "quiet" (Notification Centre only) or "off"
+    "permission": { "type": "string", "enum": ["full", "quiet", "off"] },
+    "offers": { "type": "boolean" }, // agreed to news and offers (Profile switch)
+    "time_zone": { "type": "string", "maxLength": 64 }, // e.g. America/Denver, to send at a friendly hour
+    "bought": { "type": "boolean" }, // has paid for a song or plan
+    "last_seen": { "type": "string" } // ISO time the app last checked in
+  },
+  "required": ["token"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

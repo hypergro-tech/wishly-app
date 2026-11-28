@@ -1,5 +1,7 @@
-// Asked once, right after the first song is placed: the moment a heads-up is
-// obviously useful. Never at launch.
+// Two asks, each once per phone:
+// - kind "welcome" (28 Nov 2026): on Home, for every new person: reminders
+//   for the days that matter, a nudge for an unfinished song, and offers.
+// - otherwise right after the first song is placed: "your song is ready".
 import { router, useLocalSearchParams } from 'expo-router'
 import { Pressable, ScrollView, Text } from 'react-native'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
@@ -7,7 +9,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { BellIcon } from '@/components/icons'
 import { Body, Button, tap } from '@/components/ui'
 import { popIn, stillFade } from '@/lib/motion'
-import { notNow, turnOnNotifications } from '@/lib/notifications'
+import { notNow, notNowWelcome, turnOnNotifications, turnOnReminders } from '@/lib/notifications'
 import { rememberPushToken } from '@/api/orders'
 import { colors, type } from '@/theme'
 
@@ -23,7 +25,8 @@ const RING = {
 }
 
 export default function Notify() {
-  const { name, day, id } = useLocalSearchParams<{ name?: string; day?: string; id?: string }>()
+  const { name, day, id, kind } = useLocalSearchParams<{ name?: string; day?: string; id?: string; kind?: string }>()
+  const welcome = kind === 'welcome'
   const still = useReducedMotion()
 
   return (
@@ -39,13 +42,15 @@ export default function Notify() {
         </Animated.View>
       </Animated.View>
       <Text accessibilityRole="header" style={[type.bold, { marginTop: 18, fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: colors.text, textAlign: 'center' }]}>
-        Want a heads-up when {name ? `${name}’s` : 'your'} song is ready?
+        {welcome ? 'Never miss a day that matters' : `Want a heads-up when ${name ? `${name}’s` : 'your'} song is ready?`}
       </Text>
       <Body muted style={{ marginTop: 8, lineHeight: 21, textAlign: 'center' }}>
-        One notification{day ? ` on ${day}` : ''}, when it’s ready to listen and check. Nothing else.
+        {welcome
+          ? 'We’ll remind you before birthdays, Christmas and Valentine’s, nudge you if you leave a song halfway, and tell you about offers for first-time buyers. Never more than one a day, and you can turn them off any time in Profile.'
+          : `One notification${day ? ` on ${day}` : ''}, when it’s ready to listen and check. Nothing else.`}
       </Body>
-      <Button label="Turn on notifications" onPress={async () => { if ((await turnOnNotifications()) && id) rememberPushToken(id); router.back() }} style={{ marginTop: 22, alignSelf: 'stretch' }} />
-      <Pressable ph-label="Notifications: Not now" accessibilityRole="button" onPress={() => { tap(); notNow(); router.back() }} style={{ marginTop: 6, height: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
+      <Button label="Turn on notifications" onPress={async () => { if (welcome) await turnOnReminders(); else if ((await turnOnNotifications()) && id) rememberPushToken(id); router.back() }} style={{ marginTop: 22, alignSelf: 'stretch' }} />
+      <Pressable ph-label="Notifications: Not now" accessibilityRole="button" onPress={() => { tap(); if (welcome) notNowWelcome(); else notNow(); router.back() }} style={{ marginTop: 6, height: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
         <Text style={[type.bold, { fontSize: 15, color: colors.muted }]}>Not now</Text>
       </Pressable>
     </ScrollView>

@@ -184,6 +184,10 @@
     // The buyer's phone address for push notifications (an Expo push token),
     // so makeSong can say "your song is ready".
     "push_token": { "type": "string", "maxLength": 200 },
+    // The lyrics preview the buyer read before paying (LyricPreview id, from
+    // previewLyrics). makeSong sings those words if the names and occasion
+    // still match; the app sends only the id, never the words.
+    "lyrics_preview_id": { "type": "string", "maxLength": 64 },
     "gift": {
       "type": "object",
       "properties": {

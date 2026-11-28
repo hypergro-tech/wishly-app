@@ -71,7 +71,7 @@ const newToken = () =>
 
 // `payload` is the song engine's output for this brief (Review makes it when
 // Create song is tapped); corrections make a fresh one from the changed order.
-export async function placeOrder(brief: Brief, payload?: SongPayload): Promise<Order> {
+export async function placeOrder(brief: Brief, payload?: SongPayload, lyricsPreviewId?: string): Promise<Order> {
   const q = quote(brief.package)
   // Each new song takes the next of the five covers: 1, 2, 3, 4, 5, then 1 again.
   const earlier = await listOrders().catch(() => [])
@@ -89,6 +89,8 @@ export async function placeOrder(brief: Brief, payload?: SongPayload): Promise<O
     // The line to sing is only asked for a couple's or Christmas song.
     song_line: takesSongLine(brief.occasion) ? brief.song_line?.trim() ?? '' : '',
     cover: earlier.length % 5,
+    // The lyrics read before paying: makeSong sings these words.
+    ...(lyricsPreviewId ? { lyrics_preview_id: lyricsPreviewId } : {}),
     price_total: q.total,
     ready_by: q.readyBy,
     corrections: [],

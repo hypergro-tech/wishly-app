@@ -6,6 +6,10 @@ import Constants from 'expo-constants'
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+import { b44, realSongs } from '@/api/base44Client'
+import { installId } from './install'
 import { NOTIFY_ASKED, markSeen, seen } from './once'
 
 // While the app is open, the ready pop-up (lib/songReady) says the song is
@@ -108,3 +112,77 @@ export async function sendTestNotification(): Promise<string> {
 // notifications, and the hook throws there.
 export const useOpenedNotification: () => Notifications.NotificationResponse | null | undefined =
   Platform.OS === 'web' ? () => null : Notifications.useLastNotificationResponse
+
+// ---------------------------------------------------------------------------
+// The welcome ask (Kakuli, 28 Nov 2026): every new person is asked once, on
+// Home, whether Wishly may send reminders for the days that matter and
+// first-time offers. Phones that allow notifications (fully or quietly) keep
+// their push address on the backend (saveDevice), so news and offers can be
+// sent to everyone who agreed, not only to buyers.
+
+const WELCOME_ASKED = 'wishly:notify-welcome-asked'
+const DEVICE_SAVED = 'wishly:device-saved' // the day the address was last sent
+export const REMINDERS_OFF = 'wishly:reminders-off' // Profile's switch
+
+// iOS authorization: 1 denied, 2 allowed, 3 quiet (provisional).
+const DENIED = 1
+const ALLOWED = 2
+const QUIET = 3
+
+export async function shouldAskWelcome() {
+  if (Platform.OS === 'web' || (await seen(WELCOME_ASKED))) return false
+  try {
+    const p = await Notifications.getPermissionsAsync()
+    return p.ios?.status !== ALLOWED && p.ios?.status !== DENIED && p.canAskAgain
+  } catch {
+    return false
+  }
+}
+
+export const notNowWelcome = () => markSeen(WELCOME_ASKED)
+
+export async function turnOnReminders() {
+  markSeen(WELCOME_ASKED)
+  markSeen(NOTIFY_ASKED) // the song-ready ask would ask the same thing again
+  try {
+    const { granted } = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } })
+    await saveDevice(true)
+    return granted
+  } catch {
+    return false
+  }
+}
+
+export async function remindersOff() {
+  return seen(REMINDERS_OFF)
+}
+
+export async function setRemindersOff(off: boolean) {
+  if (off) await markSeen(REMINDERS_OFF)
+  else await AsyncStorage.removeItem(REMINDERS_OFF).catch(() => {})
+  await saveDevice(true)
+}
+
+// Sends this phone's push address to the backend, at most once a day unless
+// something changed. Quietly does nothing without permission or a network.
+export async function saveDevice(force = false) {
+  if (Platform.OS === 'web' || !realSongs) return
+  try {
+    const today = new Date().toISOString().slice(0, 10)
+    if (!force && (await AsyncStorage.getItem(DEVICE_SAVED)) === today) return
+    const p = await Notifications.getPermissionsAsync()
+    const status = p.ios?.status
+    if (status !== ALLOWED && status !== QUIET) return
+    const token = await expoPushToken()
+    await b44().functions.invoke('saveDevice', {
+      token,
+      install: await installId(),
+      permission: status === ALLOWED ? 'full' : 'quiet',
+      offers: !(await seen(REMINDERS_OFF)),
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })
+    await AsyncStorage.setItem(DEVICE_SAVED, today)
+  } catch {
+    // Next time.
+  }
+}

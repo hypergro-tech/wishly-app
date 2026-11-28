@@ -1,9 +1,9 @@
 // Who's signed in, settings, and the website's help and policy pages.
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
-import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useSession } from '@/api/session'
@@ -11,7 +11,7 @@ import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { ChevronRightIcon } from '@/components/icons'
 import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
-import { sendTestNotification } from '@/lib/notifications'
+import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
 import { useWallet } from '@/lib/wallet'
 import { colors, type, shade } from '@/theme'
@@ -24,6 +24,9 @@ export default function Profile() {
   const name = user?.full_name?.trim()
   const wallet = useWallet()
   const [testing, setTesting] = useState(false)
+  // Reminders and offers (lib/reminders): on unless they turn them off here.
+  const [reminders, setReminders] = useState(true)
+  useEffect(() => { remindersOff().then((off) => setReminders(!off)) }, [])
   const plan = wallet.plan ? planById(wallet.plan.id) : null
   const refill = wallet.refillsOn?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
@@ -102,6 +105,18 @@ export default function Profile() {
         </Section>
 
         <Section title="Settings">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: shade(0.06) }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.regular, { fontSize: 16, color: colors.text }]}>Reminders and offers</Text>
+              <Text style={[type.regular, { marginTop: 2, fontSize: 13, color: colors.muted }]}>Birthdays, Christmas, Valentine’s, and first-time offers</Text>
+            </View>
+            <Switch
+              value={reminders}
+              onValueChange={(on) => { tap(); setReminders(on); setRemindersOff(!on) }}
+              trackColor={{ true: colors.coral, false: shade(0.2) }}
+              accessibilityLabel="Reminders and offers"
+            />
+          </View>
           <Row label="Notifications" detail="iPhone Settings" onPress={() => Linking.openSettings()} />
           {/* For testing: finds out why "your song is ready" doesn't arrive.
               Hidden once Wishly is launched (base44/shared/launch.ts). */}

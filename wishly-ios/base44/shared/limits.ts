@@ -9,6 +9,11 @@
 export const LIMITS = {
   suggestSpelling: { perMinute: 6, perDay: 60 },
   makeSong: { perMinute: 2, perDay: 20 },
+  // The free lyrics preview before paying: per app install, and for
+  // everyone together (signed-out callers can make new installs at will).
+  previewLyrics: { perMinute: 3, perDay: 8 },
+  previewLyricsAll: { perMinute: 30, perDay: 1500 },
+  saveDevice: { perMinute: 10, perDay: 50 },
 } as const
 
 export type Action = keyof typeof LIMITS
