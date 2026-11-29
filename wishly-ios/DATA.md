@@ -12,7 +12,8 @@ Change all three together.
 | Lyrics and audio | The product | Base44 (database, file storage) | Until the song or account is deleted (the audio file can stay in storage; see below) |
 | Gift message, from-name | Shown on the gift page | Base44; anyone with the gift link | Until the song or account is deleted |
 | Purchases (product, date, Apple transaction id) | Songs and plans paid for | Apple; Base44 | Kept for accounting after deletion |
-| Push address | "Your song is ready" | Base44; Expo push service; Apple | Until the account is deleted |
+| Push address, time zone, random install id, "reminders and offers" choice (Device) | "Your song is ready", reminders and offers | Base44; Expo push service; Apple | Until the account is deleted, or the phone stops using Wishly |
+| Lyrics written before paying (LyricPreview): names, occasion, lyrics | Show the lyrics first, then sing the same words | Base44; Google Gemini | Until the account is deleted |
 | App usage: screens, time per screen, button labels, failed steps, crashes, phone model, app version, Base44 user id | Find what's confusing or broken | PostHog (US) | Up to a year |
 | Screen recordings (iPhone app, from 1.0.3): how screens look and where people tap, with all text and text boxes hidden on the phone; no console logs or network requests | See where people get stuck | PostHog (US) | Up to 90 days |
 | Usage counts per function per day | Rate limits on AI calls | Base44 (Usage entity) | Kept; one row per buyer per function per day |
