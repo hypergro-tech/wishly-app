@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { sendSongFeedback, type Rating } from '@/api/feedbackApi'
+import { askForReview } from './review'
 
 type Entry = { rating: Rating | null; reason?: string }
 
@@ -22,6 +23,7 @@ export function useSongFeedback(songId: string, initial?: Entry | null, version?
     emit()
     try {
       await sendSongFeedback({ songId, rating, feedbackReason: reason, version })
+      if (rating === 'LIKE') askForReview()
     } catch {
       ratings.set(songId, before)
       emit()

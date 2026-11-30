@@ -7,6 +7,7 @@ import { approveAndWrap, getOrder, wakeGiftLink, type Order } from '@/api/orders
 import { Body, Button, Field, SheetBody, Title, success } from '@/components/ui'
 import { colors, type } from '@/theme'
 import { forWhom } from '@/lib/songs'
+import { askForReview } from '@/lib/review'
 
 export default function AddMessage() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -34,6 +35,7 @@ export default function AddMessage() {
       track('song_approved')
       success()
       router.back()
+      askForReview() // the gift is made: a happy moment to ask for a rating
     } catch (error) {
       trackFailure('approve song', error)
       Alert.alert('Couldn’t make the link', 'Check your connection and try again. Your message is still here.')
