@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics'
 import * as Speech from 'expo-speech'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -50,11 +50,13 @@ const BUTTON: Record<Variant, { bg: string; pressed: string; fg: string; border?
   ghost: { bg: 'transparent', pressed: colors.fill, fg: colors.text, border: shade(0.28) },
 }
 
-export function Button({ label, trackAs, onPress, variant = 'primary', disabled, busy, done, celebrate, size = 'lg', icon, style }: {
+export function Button({ label, trackAs, onPress, onLockedPress, variant = 'primary', disabled, busy, done, celebrate, size = 'lg', icon, style }: {
   label: string
   // The name analytics records for a tap; set it when the label holds a name.
   trackAs?: string
   onPress: () => void
+  // A grey (disabled) button that's still tappable, to show what's missing.
+  onLockedPress?: () => void
   variant?: Variant
   disabled?: boolean
   busy?: boolean
@@ -70,16 +72,18 @@ export function Button({ label, trackAs, onPress, variant = 'primary', disabled,
   const [width, setWidth] = useState(0)
   // While busy, and once done, the button draws in to a circle, like Apple Pay.
   const inset = (busy || done) && !still && width > h ? (width - h) / 2 : 0
+  const explains = Boolean(disabled && onLockedPress && !busy && !done)
   return (
     <Squish
-      ph-label={trackAs ?? label}
+      ph-label={explains ? `${trackAs ?? label} (locked)` : trackAs ?? label}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={explains ? 'Shows what’s still needed' : undefined}
       accessibilityState={{ disabled: disabled || busy || done, busy }}
-      disabled={disabled || busy || done}
+      disabled={explains ? false : disabled || busy || done}
       // Bounces when it becomes available, unless told when to.
       pop={celebrate ?? !disabled}
-      onPress={() => { tap(); onPress() }}
+      onPress={() => { if (explains) return onLockedPress?.(); tap(); onPress() }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={[styles.button, { minHeight: h, opacity: disabled ? 0.4 : 1 }, fadeOpacity, style]}
     >
@@ -220,11 +224,17 @@ export function CheckCircle({ checked, size = 26 }: { checked: boolean; size?: n
 
 // Fields: 16pt minimum, per the type system.
 
-export function Field({ label, hint, big, multiline, style, ...input }: TextInputProps & { label?: string; hint?: string; big?: boolean }) {
+export function Field({ label, hint, big, required, multiline, style, ref, ...input }: TextInputProps & { label?: string; hint?: string; big?: boolean; required?: boolean; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   return (
     <View style={{ gap: 8 }}>
-      {label ? <Text style={[type.bold, { fontSize: 13, color: colors.muted }]}>{label}</Text> : null}
+      {label ? (
+        <Text style={[type.bold, { fontSize: 13, color: colors.muted }]}>
+          {label}
+          {required ? <Text style={{ color: colors.coralPressed }}>  · Required</Text> : null}
+        </Text>
+      ) : null}
       <TextInput
+        ref={ref}
         accessibilityLabel={label}
         placeholderTextColor={shade(0.4)}
         keyboardAppearance="dark"

@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { track, trackFailure } from '@/lib/analytics'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 
 import { realSongs } from '@/api/base44Client'
@@ -9,6 +9,7 @@ import { useSession, type User } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
 import { LyricsPreview } from '@/components/LyricsPreview'
+import { Needed, useJump, warn, type Pointing } from '@/components/Needed'
 import { OfferStrip } from '@/components/Offer'
 import { Accent, Body, Button, Card, CheckCircle, Footer, SpeakPill, success, tap } from '@/components/ui'
 import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine } from '@/lib/catalog'
@@ -46,6 +47,20 @@ export default function Review() {
   // writing them failed, so nobody is stuck. The demo has no lyrics step.
   const [previewFailed, setPreviewFailed] = useState(false)
   const canCreate = confirmed && (Boolean(preview) || previewFailed || !realSongs)
+
+  // A tap on the grey "Create song" scrolls to what's still needed: the
+  // switch, then the lyrics (Kakuli, 1 Dec 2026).
+  const { scroll, content, jump } = useJump(24)
+  const [pointing, setPointing] = useState<Pointing<'consent' | 'lyrics'>>(null)
+  const consentBox = useRef<ComponentRef<typeof View>>(null)
+  const lyricsBox = useRef<ComponentRef<typeof View>>(null)
+  const lacking = !confirmed ? 'consent' : canCreate ? null : 'lyrics'
+  function showMissing() {
+    if (!lacking) return
+    warn()
+    setPointing((p) => ({ key: lacking, n: (p?.n ?? 0) + 1 }))
+    jump(lacking === 'consent' ? consentBox : lyricsBox)
+  }
 
   // Ask about reminders here too, if Home hasn't yet: someone who leaves at
   // the payment page can only be reminded if they said yes first.
@@ -109,7 +124,8 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+        <View ref={content}>
         <View style={{ alignItems: 'center', marginTop: 14 }}>
           <Cover spec={{ name: r.name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac' }} size={200} shadow />
         </View>
@@ -153,6 +169,15 @@ export default function Review() {
           ) : null}
         </Card>
 
+        <Needed
+          on={pointing?.key === 'consent' && lacking === 'consent'}
+          shake={pointing?.key === 'consent' ? pointing.n : 0}
+          message="Turn this on to continue"
+          boxRef={consentBox}
+          inset={-4}
+          insetTop={8}
+          radius={26}
+        >
         <View style={{ marginTop: 12, paddingVertical: 16, paddingHorizontal: 18, borderRadius: 22, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <Pressable ph-label="Confirm checked" accessible={false} onPress={() => { tap(); setConfirmed(!confirmed) }} style={{ flex: 1 }}>
             <Body>I’ve checked the name and the facts, and I’m OK with Google’s Gemini AI using these details to write and sing the song. I’ll hear it before it’s given.</Body>
@@ -165,7 +190,19 @@ export default function Review() {
           />
         </View>
 
-        <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} onFailed={() => setPreviewFailed(true)} />
+        </Needed>
+
+        <Needed
+          on={pointing?.key === 'lyrics' && lacking === 'lyrics'}
+          shake={pointing?.key === 'lyrics' ? pointing.n : 0}
+          message="Read the lyrics first. It’s free."
+          boxRef={lyricsBox}
+          inset={-4}
+          insetTop={8}
+          radius={26}
+        >
+          <LyricsPreview brief={draft} name={forWhom(draft)} allowed={confirmed} onPreview={setPreview} onFailed={() => setPreviewFailed(true)} />
+        </Needed>
 
         {wallet.songsLeft > 0 ? null : <OfferStrip style={{ marginTop: 12 }} />}
 
@@ -204,6 +241,7 @@ export default function Review() {
             })}
           </View>
         </Card>
+        </View>
       </ScrollView>
 
       <Footer>
@@ -218,6 +256,7 @@ export default function Review() {
             label={preview ? 'Hear it sung' : 'Create song'}
             icon={<Spark size={18} color={colors.ink} />}
             disabled={!canCreate}
+            onLockedPress={showMissing}
             busy={placing}
             done={placed}
             onPress={create}

@@ -24,19 +24,39 @@ export const EMPTY_DRAFT: Brief = {
 export const filledMemories = (b: Brief) => MEMORY_PROMPTS.filter((m) => b.memories[m.key]?.trim())
 
 // What still needs choosing before the song can be reviewed, in screen order.
-export function missing(b: Brief): string[] {
-  const out: string[] = []
-  if (!b.recipient.name.trim()) out.push('their name')
-  if (!b.recipient.relationship) out.push('who they are to you')
-  if (!b.occasion) out.push('the occasion')
-  // An anniversary or wedding is for both of them, so both names are needed.
-  if (forCouple(b.occasion) && !b.recipient.partner_name?.trim()) out.push('the second name')
-  // Their story is optional (Neha, 16 Nov 2026: a must-fill list looked like
-  // too much). With no details, the song is written from the name and occasion.
-  if (!b.music.mood) out.push('a mood')
-  if (!b.music.genre) out.push('a style')
-  return out
+export type NeedKey = 'name' | 'relationship' | 'occasion' | 'partner' | 'mood' | 'genre'
+export type Need = { key: NeedKey; label: string; ask: string }
+
+// Each must-fill item: `label` for "Still to add: …", `ask` for the message
+// by the box when someone taps the grey Review button (Kakuli, 1 Dec 2026).
+const NEEDS: Record<NeedKey, Omit<Need, 'key'>> = {
+  name: { label: 'their name', ask: 'Add their name' },
+  relationship: { label: 'who they are to you', ask: 'Pick who they are to you' },
+  occasion: { label: 'the occasion', ask: 'Pick the occasion' },
+  partner: { label: 'the second name', ask: 'Add their partner’s name' },
+  mood: { label: 'a mood', ask: 'Pick a mood' },
+  genre: { label: 'a style', ask: 'Pick a style' },
 }
+
+// Every must-fill item for this song, in screen order, and whether it's done.
+export function checklist(b: Brief): (Need & { done: boolean })[] {
+  const items: [NeedKey, boolean][] = [
+    ['name', Boolean(b.recipient.name.trim())],
+    ['relationship', Boolean(b.recipient.relationship)],
+    ['occasion', Boolean(b.occasion)],
+    // An anniversary or wedding is for both of them, so both names are needed.
+    ...(forCouple(b.occasion) ? [['partner', Boolean(b.recipient.partner_name?.trim())] as [NeedKey, boolean]] : []),
+    // Their story is optional (Neha, 16 Nov 2026: a must-fill list looked like
+    // too much). With no details, the song is written from the name and occasion.
+    ['mood', Boolean(b.music.mood)],
+    ['genre', Boolean(b.music.genre)],
+  ]
+  return items.map(([key, done]) => ({ key, done, ...NEEDS[key] }))
+}
+
+export const needs = (b: Brief): Need[] => checklist(b).filter((n) => !n.done)
+
+export const missing = (b: Brief): string[] => needs(b).map((n) => n.label)
 
 type Draft = {
   draft: Brief

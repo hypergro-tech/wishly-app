@@ -1,12 +1,13 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Spark } from '@/components/brand'
+import { Needed, useJump, warn, type Pointing } from '@/components/Needed'
 import { OfferStrip } from '@/components/Offer'
 import { StoryCards, StoryTip } from '@/components/StoryCards'
 import { ScrollHeader, useScrollHeader } from '@/components/glass'
@@ -15,12 +16,12 @@ import { Body, Button, Field, Label, Pills, Segmented, SpeakButton, Title, nudge
 import { forCouple, takesSongLine, GENRES, LANGUAGES, MEMORY_PROMPTS, MOODS, OCCASIONS, OCCASION_TONES, RELATIONSHIPS } from '@/lib/catalog'
 import { realSongs } from '@/api/base44Client'
 import { suggestSpelling } from '@/api/orders'
-import { filledMemories, missing, useDraft } from '@/lib/draft'
+import { checklist, filledMemories, useDraft, type NeedKey } from '@/lib/draft'
 import { isTricky, singable, testedSpelling } from '@/lib/names'
 import { useRise } from '@/lib/motion'
 import { occasionColour, occasionPicture } from '@/lib/occasions'
 import { useWallet } from '@/lib/wallet'
-import { colors, tint, type } from '@/theme'
+import { colors, shade, tint, type } from '@/theme'
 
 // Cards and choices glide to their new places when details are added.
 const settle = LinearTransition.springify(420).dampingRatio(0.92)
@@ -62,8 +63,40 @@ function CreateForm() {
   const { draft, set, reset } = useDraft()
   const r = draft.recipient
   const tone = OCCASION_TONES[draft.occasion]
-  const todo = missing(draft)
+  const list = checklist(draft)
+  const todo = list.filter((n) => !n.done)
   const count = filledMemories(draft).length
+
+  // A tap on the grey "Review your song" scrolls to the first missing box and
+  // points at it (Kakuli, 1 Dec 2026).
+  const { scroll, content, jump } = useJump()
+  const [pointing, setPointing] = useState<Pointing<NeedKey>>(null)
+  const nameBox = useRef<ComponentRef<typeof View>>(null)
+  const relationshipBox = useRef<ComponentRef<typeof View>>(null)
+  const occasionBox = useRef<ComponentRef<typeof View>>(null)
+  const partnerBox = useRef<ComponentRef<typeof View>>(null)
+  const moodBox = useRef<ComponentRef<typeof View>>(null)
+  const genreBox = useRef<ComponentRef<typeof View>>(null)
+  const showMissing = () => {
+    const first = todo[0]
+    if (!first) return
+    warn()
+    setPointing((p) => ({ key: first.key, n: (p?.n ?? 0) + 1 }))
+    const boxes = { name: nameBox, relationship: relationshipBox, occasion: occasionBox, partner: partnerBox, mood: moodBox, genre: genreBox }
+    jump(boxes[first.key])
+    // A missing name: after the shake, the cursor goes into the box.
+    const input = first.key === 'name' ? topName : first.key === 'partner' ? partnerName : null
+    if (input) setTimeout(() => input.current?.focus(), 650)
+  }
+  // The outline stays until that box is filled in.
+  const need = (key: NeedKey) => ({
+    on: pointing?.key === key && todo.some((n) => n.key === key),
+    shake: pointing?.key === key ? pointing.n : 0,
+    message: todo.find((n) => n.key === key)?.ask ?? '',
+  })
+  const topName = useRef<ComponentRef<typeof TextInput>>(null)
+  const firstName = useRef<ComponentRef<typeof TextInput>>(null)
+  const partnerName = useRef<ComponentRef<typeof TextInput>>(null)
   // Milestone: a quick pick, or "Something else" opens a box to type their own.
   const note = draft.occasion_note ?? ''
   const [ownNote, setOwnNote] = useState(() => !!note.trim() && !MILESTONE_IDEAS.includes(note))
@@ -92,6 +125,11 @@ function CreateForm() {
     const both = r.name.trim().match(/^(.+?)\s+(?:and|&)\s+(.+)$/i)
     if (forCouple(o) && both && !r.partner_name?.trim()) {
       set('recipient', { name: both[1].trim(), pronunciation: '', partner_name: both[2].trim(), partner_pronunciation: '' })
+    } else if (forCouple(o) && o !== draft.occasion) {
+      // The couple's names are needed: the cursor goes straight to the empty
+      // one, once the couple's card has slid in (Kakuli, 1 Dec 2026).
+      const box = !r.name.trim() ? firstName : !r.partner_name?.trim() ? partnerName : null
+      if (box) setTimeout(() => { if (box === partnerName) jump(partnerBox); box.current?.focus() }, 380)
     }
   }
 
@@ -104,6 +142,7 @@ function CreateForm() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
+        ref={scroll}
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: tabBar + 32 }}
@@ -114,6 +153,7 @@ function CreateForm() {
       >
         {/* Only changes animate, not what's already there when the screen opens. */}
         <LayoutAnimationConfig skipEntering skipExiting>
+          <View ref={content}>
           <View style={{ paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Title size={34}>Create</Title>
             {(r.name || count > 0) && (
@@ -123,30 +163,36 @@ function CreateForm() {
             )}
           </View>
 
+          <Progress done={list.length - todo.length} total={list.length} next={todo[0]?.ask} onNext={showMissing} />
+
           <OfferStrip style={{ marginTop: 14 }} />
 
           <Section title="Who’s it for?">
-            <Field label="Their name, as it’s written" big value={r.name} onChangeText={(name) => set('recipient', { name })} placeholder="e.g. Grace" autoCapitalize="words" autoCorrect={false} />
+            <Needed {...need('name')} boxRef={nameBox}>
+              <Field ref={topName} label="Their name, as it’s written" big value={r.name} onChangeText={(name) => set('recipient', { name })} placeholder="e.g. Grace" autoCapitalize="words" autoCorrect={false} />
+            </Needed>
             {/* A couple's card below has a "Sounds like" for each name instead. */}
             {!forCouple(draft.occasion) && <SoundsLike name={r.name} value={r.pronunciation} onChange={(pronunciation) => set('recipient', { pronunciation })} />}
-            <View>
+            <Needed {...need('relationship')} boxRef={relationshipBox}>
               <Label>They are your…</Label>
               <Pills options={RELATIONSHIPS} value={r.relationship} onChange={(relationship) => set('recipient', { relationship })} />
-            </View>
+            </Needed>
           </Section>
 
           <Section title="The occasion">
             {/* One row that scrolls sideways, so more occasions fit (Neha, 16 Nov
                 2026). It runs to the card's edges, so the next tile peeks in. */}
-            <ScrollView
-              horizontal
-              accessibilityRole="radiogroup"
-              showsHorizontalScrollIndicator={false}
-              style={{ marginHorizontal: -18 }}
-              contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }}
-            >
-              {OCCASIONS.map((o) => <OccasionCard key={o} occasion={o} selected={draft.occasion === o} onPress={() => pickOccasion(o)} />)}
-            </ScrollView>
+            <Needed {...need('occasion')} boxRef={occasionBox} inset={-6}>
+              <ScrollView
+                horizontal
+                accessibilityRole="radiogroup"
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -18 }}
+                contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }}
+              >
+                {OCCASIONS.map((o) => <OccasionCard key={o} occasion={o} selected={draft.occasion === o} onPress={() => pickOccasion(o)} />)}
+              </ScrollView>
+            </Needed>
             {tone && (
               <Animated.View key={draft.occasion} entering={FadeIn.duration(260)} style={{ paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: colors.coral }}>
                 <Text style={[type.accent, { fontSize: 17, lineHeight: 23, color: colors.text }]}>{tone.line}</Text>
@@ -163,7 +209,9 @@ function CreateForm() {
                   <Body muted size={14} style={{ marginTop: 4 }}>{COUPLE_SONG[draft.occasion] ?? 'This song'} is for two people. Put one name in each box, and we’ll sing both.</Body>
                 </View>
                 <Field
+                  ref={firstName}
                   label="First name"
+                  required
                   value={r.name}
                   onChangeText={(name) => set('recipient', { name })}
                   placeholder="e.g. Emma"
@@ -171,14 +219,18 @@ function CreateForm() {
                   autoCorrect={false}
                 />
                 <SoundsLike name={r.name} value={r.pronunciation} onChange={(pronunciation) => set('recipient', { pronunciation })} />
-                <Field
-                  label="Their partner’s name"
-                  value={r.partner_name ?? ''}
-                  onChangeText={(partner_name) => set('recipient', { partner_name })}
-                  placeholder="e.g. Jake"
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                />
+                <Needed {...need('partner')} boxRef={partnerBox}>
+                  <Field
+                    ref={partnerName}
+                    label="Their partner’s name"
+                    required
+                    value={r.partner_name ?? ''}
+                    onChangeText={(partner_name) => set('recipient', { partner_name })}
+                    placeholder="e.g. Jake"
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                  />
+                </Needed>
                 <SoundsLike name={r.partner_name ?? ''} value={r.partner_pronunciation ?? ''} onChange={(partner_pronunciation) => set('recipient', { partner_pronunciation })} />
                 {r.name.trim() && r.partner_name?.trim() ? (
                   <Text style={[type.accent, { fontSize: 16, color: colors.text }]}>A song for {r.name.trim()} & {r.partner_name.trim()}</Text>
@@ -248,7 +300,7 @@ function CreateForm() {
           </Section>
 
           <Section title="The sound">
-            <View>
+            <Needed {...need('mood')} boxRef={moodBox}>
               <Label>Mood</Label>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {MOODS.map((m) => {
@@ -269,11 +321,11 @@ function CreateForm() {
                   )
                 })}
               </View>
-            </View>
-            <View>
+            </Needed>
+            <Needed {...need('genre')} boxRef={genreBox}>
               <Label>Style</Label>
               <Pills options={GENRES} value={draft.music.genre} onChange={(genre) => set('music', { genre })} />
-            </View>
+            </Needed>
             <View>
               <Label>Voice</Label>
               <Segmented label="Voice" options={VOICES} value={draft.music.voice} onChange={(voice) => set('music', { voice })} />
@@ -292,17 +344,19 @@ function CreateForm() {
               label="Review your song"
               icon={<Spark size={20} color={colors.ink} />}
               disabled={!complete}
+              onLockedPress={showMissing}
               onPress={() => router.push('/review')}
               style={{ marginTop: 20, minHeight: 58 }}
             />
             <Animated.View key={complete ? 'ready' : 'todo'} entering={FadeIn.duration(240)}>
               <Body muted size={13} style={{ marginTop: 12, textAlign: 'center' }}>
                 {todo.length > 0
-                  ? `Still to add: ${todo.join(', ')}`
+                  ? `Still to add: ${todo.map((n) => n.label).join(', ')}`
                   : `From ${wallet.price('song').label} · ready in minutes · you check every name first`}
               </Body>
             </Animated.View>
           </Animated.View>
+          </View>
         </LayoutAnimationConfig>
       </ScrollView>
       <ScrollHeader title="Create" solid={header.solid} />
@@ -373,6 +427,32 @@ function SoundsLike({ name, value, onChange }: { name: string; value: string; on
       </View>
       {hint ? <Text style={[type.regular, { fontSize: 13, color: colors.muted }]}>{hint}</Text> : null}
     </View>
+  )
+}
+
+// "3 of 5 done" under the title, so people can see how close they are
+// (Kakuli, 1 Dec 2026). Tapping it shows the next thing to fill in.
+function Progress({ done, total, next, onNext }: { done: number; total: number; next?: string; onNext: () => void }) {
+  const all = done === total
+  return (
+    <Pressable
+      ph-label="Create progress"
+      accessibilityRole="button"
+      accessibilityLabel={all ? 'All done. Review your song at the bottom.' : `${done} of ${total} done. Next: ${next}`}
+      disabled={all}
+      onPress={() => { tap(); onNext() }}
+      style={{ marginTop: 10, paddingHorizontal: 4, gap: 8 }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+        <Text style={[type.bold, { fontSize: 14, color: colors.text }]}>{all ? 'All done ✓' : `${done} of ${total} done`}</Text>
+        <Text numberOfLines={1} style={[type.regular, { flexShrink: 1, fontSize: 13, color: colors.muted }]}>
+          {all ? 'Review your song at the bottom' : `Next: ${next?.toLowerCase()}`}
+        </Text>
+      </View>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: shade(0.08), overflow: 'hidden' }}>
+        <View style={{ height: 6, width: `${(done / total) * 100}%`, borderRadius: 3, backgroundColor: colors.coral, transitionProperty: 'width', transitionDuration: 300 }} />
+      </View>
+    </Pressable>
   )
 }
 
