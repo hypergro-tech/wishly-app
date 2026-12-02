@@ -16,8 +16,10 @@ import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notif
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
 import { useWallet } from '@/lib/wallet'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 export default function Profile() {
+  const page = usePageStyle('form') // a centered column on a computer
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(12)
@@ -67,7 +69,7 @@ export default function Profile() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
       >
         <Title size={34}>Profile</Title>

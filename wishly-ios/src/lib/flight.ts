@@ -5,6 +5,7 @@ import type { ComponentRef } from 'react'
 import type { View } from 'react-native'
 
 import { frameLeft } from '@/lib/frame'
+import { isDesktopNow } from '@/lib/layout'
 
 export type Rect = { x: number; y: number; width: number; height: number }
 
@@ -13,7 +14,8 @@ export const playerOrigin = () => origin
 
 export function openPlayer(from?: ComponentRef<typeof View> | null) {
   origin = null
-  if (!from) {
+  // On a computer the player opens as a centered card, without the flight.
+  if (!from || isDesktopNow()) {
     router.push('/player')
     return
   }
