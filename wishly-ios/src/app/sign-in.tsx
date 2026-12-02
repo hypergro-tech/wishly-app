@@ -4,10 +4,10 @@
 import * as WebBrowser from 'expo-web-browser'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState, type ReactNode } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import Animated, { LayoutAnimationConfig, cubicBezier, useReducedMotion } from 'react-native-reanimated'
 
-import { isBase44 } from '@/api/base44Client'
+import { isGcp, realSongs } from '@/api/base44Client'
 import { AuthError, useSession, type Provider } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
@@ -101,7 +101,7 @@ export default function SignIn() {
 
   const resend = () => attempt('code', async () => {
     await session.resendCode(email)
-    setNote('New code sent. Check your email.')
+    setNote(isGcp ? 'New link sent. Check your email.' : 'New code sent. Check your email.')
   })
 
   const forgot = () => {
@@ -213,7 +213,7 @@ export default function SignIn() {
                     <Text style={[type.bold, { fontSize: 14, color: colors.muted }]}>{showPassword ? 'Hide' : 'Show'}</Text>
                   </Pressable>
                 </View>
-                <Text style={[type.regular, { fontSize: 13, color: colors.muted }]}>At least 8 characters. Your iPhone can remember it for you.</Text>
+                <Text style={[type.regular, { fontSize: 13, color: colors.muted }]}>At least 8 characters. {Platform.OS === 'web' ? 'Your browser can remember it for you.' : 'Your iPhone can remember it for you.'}</Text>
               </View>
             </Animated.View>
 
@@ -226,7 +226,33 @@ export default function SignIn() {
           </Animated.View>
         )}
 
-        {mode === 'code' && (
+        {/* Wishly's own backend (Google Cloud): a new email is confirmed with a
+            link, not a code. The buyer opens it, comes back and continues. */}
+        {mode === 'code' && isGcp && (
+          <Animated.View key="link" entering={slide}>
+            <Text accessibilityRole="header" style={styles.title}>Confirm your email</Text>
+            <Body muted size={15} style={{ marginTop: 6, lineHeight: 21 }}>
+              We sent a link to <Text style={[type.bold, { color: colors.text }]}>{email.trim()}</Text>. Open it to confirm your email, then come back here. It’s only needed the first time.
+            </Body>
+            <View style={{ marginTop: 16, padding: 12, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.bg, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <EmailIcon size={20} color={colors.muted} />
+              <Text style={[type.regular, { flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted }]}>Can’t see it after a minute? Check your spam folder.</Text>
+            </View>
+            <Button label="I’ve confirmed it" busy={busy === 'code'} onPress={() => confirm('')} style={{ marginTop: 20 }} />
+            <Problem text={error} />
+            {note && <Text accessibilityLiveRegion="polite" style={[type.regular, { marginTop: 14, fontSize: 14, color: colors.text }]}>{note}</Text>}
+            <View style={{ marginTop: 20, flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Pressable ph-label="Resend link" accessibilityRole="button" hitSlop={10} disabled={busy === 'code'} onPress={() => { tap(); resend() }}>
+                <Text style={[type.bold, { fontSize: 14, color: colors.text, textDecorationLine: 'underline', textDecorationColor: colors.coral }]}>Send the link again</Text>
+              </Pressable>
+              <Pressable ph-label="Change email" accessibilityRole="button" hitSlop={10} onPress={() => { tap(); setError(null); setNote(null); go('email') }}>
+                <Text style={[type.bold, { fontSize: 14, color: colors.muted }]}>Use a different email</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        )}
+
+        {mode === 'code' && !isGcp && (
           <Animated.View key="code" entering={slide}>
             <Text accessibilityRole="header" style={styles.title}>Check your email</Text>
             <Body muted size={15} style={{ marginTop: 6, lineHeight: 21 }}>
@@ -296,7 +322,7 @@ export default function SignIn() {
             <View style={{ marginTop: 16, padding: 12, paddingHorizontal: 14, borderRadius: radius.field, backgroundColor: colors.bg, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <EmailIcon size={20} color={colors.muted} />
               <Text style={[type.regular, { flex: 1, fontSize: 13, lineHeight: 18, color: colors.muted }]}>
-                {!isBase44 ? 'Demo: any six digits work.' : 'Your iPhone offers the code from Mail above the keyboard.'} It confirms on its own once all six digits are in.
+                {!realSongs ? 'Demo: any six digits work.' : Platform.OS === 'web' ? 'Check your inbox (and spam) for the code.' : 'Your iPhone offers the code from Mail above the keyboard.'} It confirms on its own once all six digits are in.
               </Text>
             </View>
 

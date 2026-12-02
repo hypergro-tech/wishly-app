@@ -3,7 +3,7 @@
 // down to close, and the cover sits back a little while paused.
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -16,6 +16,7 @@ import { Body, Button, Eyebrow, IconButton } from '@/components/ui'
 import { OCCASIONS } from '@/lib/catalog'
 import { useDraft } from '@/lib/draft'
 import { playerOrigin } from '@/lib/flight'
+import { useFrameDimensions } from '@/lib/frame'
 import { spring } from '@/lib/motion'
 import { usePlayer } from '@/lib/player'
 import { colors, type, shade } from '@/theme'
@@ -24,7 +25,7 @@ const PAUSED = 0.86 // how far the cover sits back while paused
 
 export default function NowPlaying() {
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
+  const { width, height } = useFrameDimensions() // the app's column on the website
   const still = useReducedMotion()
   const { track, playing, elapsed, total, line, toggle, seek } = usePlayer()
   const { set } = useDraft()
