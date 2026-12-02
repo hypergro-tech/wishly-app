@@ -98,6 +98,7 @@ export async function savePurchase(admin: Admin, buyer: string, t: Transaction) 
     product_id: t.productId,
     kind: PRODUCTS[t.productId],
     environment: t.environment,
+    source: 'apple',
     buyer,
     purchased_at: new Date(t.purchaseDate).toISOString(),
     expires_at: t.expiresDate ? new Date(t.expiresDate).toISOString() : null,

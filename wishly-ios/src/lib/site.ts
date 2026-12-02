@@ -17,11 +17,14 @@ export const HELP = [
 export const LEGAL = [
   { label: 'Privacy Policy', path: '/privacy.html' },
   { label: 'Terms of Use', path: '/terms.html' },
+  { label: 'Refunds and cancellations', path: '/refund.html' },
+  { label: 'Delivery', path: '/delivery.html' },
 ]
 
 export const siteUrl = (path: string) => `${SITE_URL}${path}`
 export const TERMS_URL = siteUrl('/terms.html')
 export const PRIVACY_URL = siteUrl('/privacy.html')
+export const REFUND_URL = siteUrl('/refund.html')
 
 export const openSitePage = (path: string) =>
   WebBrowser.openBrowserAsync(siteUrl(path), {
