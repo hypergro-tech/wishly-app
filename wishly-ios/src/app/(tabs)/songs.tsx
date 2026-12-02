@@ -15,6 +15,7 @@ import { Squish } from '@/components/motion'
 import { Body, Button, Chip, Pill, Title, tap } from '@/components/ui'
 import { forWhom, orderCover, orderedLine, statusChip } from '@/lib/songs'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle, useDesktop } from '@/lib/layout'
 
 const FILTERS = [
   { id: 'all', label: 'All', match: () => true },
@@ -26,6 +27,9 @@ export default function MySongs() {
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(12)
+  // A computer: a wider page with the songs as a grid of cards.
+  const desktop = useDesktop()
+  const page = usePageStyle('wide')
   const { user } = useSession()
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [filter, setFilter] = useState('all')
@@ -49,7 +53,7 @@ export default function MySongs() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<RefreshControl tintColor={colors.muted} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} />}
       >
@@ -67,7 +71,7 @@ export default function MySongs() {
             <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
               {FILTERS.map((f) => <Pill key={f.id} label={f.label} selected={filter === f.id} onPress={() => setFilter(f.id)} />)}
             </View>
-            <View style={{ marginTop: 8 }}>
+            <View style={desktop ? { marginTop: 18, flexDirection: 'row', flexWrap: 'wrap', gap: 14 } : { marginTop: 8 }}>
               {shown.map((o, i) => {
                 const chip = statusChip(o)
                 return (
@@ -76,9 +80,11 @@ export default function MySongs() {
                     accessibilityRole="button"
                     to={0.98}
                     onPress={() => { tap(); router.push(`/song/${o.id}`) }}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: i < shown.length - 1 ? 1 : 0, borderBottomColor: shade(0.08), opacity: pressed ? 0.85 : 1 })}
+                    style={({ pressed }) => (desktop
+                      ? { width: 'calc(50% - 7px)' as unknown as number, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 20, backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }
+                      : { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: i < shown.length - 1 ? 1 : 0, borderBottomColor: shade(0.08), opacity: pressed ? 0.85 : 1 })}
                   >
-                    <Cover spec={orderCover(o)} size={68} />
+                    <Cover spec={orderCover(o)} size={desktop ? 84 : 68} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text numberOfLines={1} style={[type.bold, { fontSize: 17, color: colors.text }]}>A song for {forWhom(o)}</Text>
                       <Text numberOfLines={1} style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{orderedLine(o)}</Text>
@@ -103,8 +109,9 @@ export default function MySongs() {
 }
 
 function Empty({ title, body, action, onPress }: { title: string; body: string; action: string; onPress: () => void }) {
+  const desktop = useDesktop()
   return (
-    <View style={{ marginTop: 20, padding: 28, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center' }}>
+    <View style={[{ marginTop: 20, padding: 28, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center' }, desktop && { width: '100%', maxWidth: 520, alignSelf: 'flex-start' }]}>
       <Spark size={40} />
       <Text style={[type.bold, { fontSize: 22, color: colors.text, marginTop: 16, textAlign: 'center' }]}>{title}</Text>
       <Body muted style={{ marginTop: 6, textAlign: 'center' }}>{body}</Body>

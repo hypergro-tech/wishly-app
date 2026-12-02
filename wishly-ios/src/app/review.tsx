@@ -24,6 +24,7 @@ import { generateSongPayload, songInputs } from '@shared/songPipeline'
 import { quoted } from '@/lib/text'
 import { useWallet } from '@/lib/wallet'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 // The labels read as if about one person ("Something she does").
 const ABOUT: Record<string, (p: string, s: string) => string> = {
@@ -35,6 +36,7 @@ const ABOUT: Record<string, (p: string, s: string) => string> = {
 }
 
 export default function Review() {
+  const page = usePageStyle('form') // a centered column on a computer
   const { draft, set, reset } = useDraft()
   const { user, setAfterSignIn } = useSession()
   const wallet = useWallet()
@@ -124,7 +126,7 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      <ScrollView ref={scroll} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 32 }, page]}>
         <View ref={content}>
         <View style={{ alignItems: 'center', marginTop: 14 }}>
           <Cover spec={{ name: r.name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac' }} size={200} shadow />

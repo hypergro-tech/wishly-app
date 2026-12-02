@@ -22,6 +22,7 @@ import { useRise } from '@/lib/motion'
 import { occasionColour, occasionPicture } from '@/lib/occasions'
 import { useWallet } from '@/lib/wallet'
 import { colors, shade, tint, type } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 // Cards and choices glide to their new places when details are added.
 const settle = LinearTransition.springify(420).dampingRatio(0.92)
@@ -58,6 +59,7 @@ function CreateForm() {
   const wallet = useWallet()
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
+  const page = usePageStyle('form') // a centered column on a computer
   const header = useScrollHeader(10)
   const rise = useRise()
   const { draft, set, reset } = useDraft()
@@ -145,7 +147,7 @@ function CreateForm() {
         ref={scroll}
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"

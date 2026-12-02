@@ -7,6 +7,7 @@ import { StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEve
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { useDesktop } from '@/lib/layout'
 import { colors, type } from '@/theme'
 
 export const hasGlass = isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
@@ -31,6 +32,9 @@ export function useScrollHeader(after: number) {
 
 export function ScrollHeader({ title, solid }: { title: string; solid: boolean }) {
   const insets = useSafeAreaInsets()
+  // On a computer the sidebar says where you are; no header over the page.
+  const desktop = useDesktop()
+  if (desktop) return null
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 44 }}>
       {hasGlass ? (
