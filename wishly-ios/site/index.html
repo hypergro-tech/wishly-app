@@ -95,6 +95,9 @@
     .pill.dark { background: #143438; color: #FFF5EB; }
     .pill.coral { background: #FF6B7A; color: #143438; font-size: 17px; padding: 16px 26px; }
     .pill svg { width: 18px; height: 18px; }
+    /* The website app (/app): beside each App Store button. */
+    .pill.web { background: transparent; color: #143438; font-size: 17px; padding: 14px 24px; border: 2px solid #143438; }
+    .pills { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
     .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; align-items: center; padding-top: 18px; padding-bottom: 56px; }
     .hero h1 { font-size: 56px; line-height: 1.02; letter-spacing: -2px; margin: 0; }
     .hero .lede { font-size: 19px; color: #3D5458; margin: 18px 0 26px; max-width: 470px; }
@@ -166,8 +169,11 @@
       <div>
         <h1>A song only they could recognize.</h1>
         <p class="lede">Tell us who it’s for and a detail or two only you know. Wishly writes and sings a one-minute song with their name in it, ready in minutes.</p>
-        <a class="pill coral" href="https://apps.apple.com/us/app/id6834450274"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-3.9zM14 5.3c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg> Download on the App Store</a>
-        <div class="small">iPhone app · from $29 a song · you check every name first</div>
+        <div class="pills">
+          <a class="pill coral" href="https://apps.apple.com/us/app/id6834450274"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-3.9zM14 5.3c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg> Download on the App Store</a>
+          <a class="pill web" href="/app/">Make one in your browser</a>
+        </div>
+        <div class="small">iPhone app or the web · from $29 a song · you check every name first</div>
       </div>
       <div class="photo">
         <img src="/home/christmas-cookies.jpg" alt="A woman laughing with a tray of gingerbread cookies while her little brother sneaks one">
@@ -241,7 +247,7 @@
     <section class="band white">
       <div class="wrap">
         <h2 class="sec">Simple pricing</h2>
-        <p class="secsub">Paid securely through Apple in the app. US prices shown; in Canada, the UK, Australia and New Zealand the App Store charges the same in your own currency.</p>
+        <p class="secsub">In the iPhone app, Apple takes payment: US prices shown, and in Canada, the UK, Australia and New Zealand the App Store charges the same in your own currency. On the web, a song is $29 in US dollars, paid by card through Razorpay. Plans are in the iPhone app.</p>
         <div class="prices">
           <div class="price"><h3>One song</h3><div class="amt">$29</div><p>One personal song with one free correction.</p></div>
           <div class="price"><h3>Monthly</h3><div class="amt">$39 <small>/ month</small></div><p>3 songs every month. Cancel any time.</p></div>
@@ -252,11 +258,14 @@
 
     <div class="wrap cta">
       <h2>Make someone’s day sound like them.</h2>
-      <a class="pill coral" href="https://apps.apple.com/us/app/id6834450274"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-3.9zM14 5.3c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg> Download on the App Store</a>
+      <div class="pills" style="justify-content: center">
+        <a class="pill coral" href="https://apps.apple.com/us/app/id6834450274"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-.9-2.4-3.9zM14 5.3c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg> Download on the App Store</a>
+        <a class="pill web" href="/app/">Make one in your browser</a>
+      </div>
     </div>
 
     <div class="wrap foot">
-      <div><a href="/blog.html">Blog</a><a href="/support.html">Support</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></div>
+      <div><a href="/blog.html">Blog</a><a href="/support.html">Support</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/refund.html">Refunds</a><a href="/delivery.html">Delivery</a></div>
       <div>© 2026 Neha Soman · Songs are made with AI.</div>
     </div>
   </div>
@@ -299,6 +308,18 @@
   </main>
   <script>
     (function () {
+      // The website app lives at /app (site/app/, built by
+      // scripts/build-web.sh). Its screens aren't files, so they land here:
+      // hand them to the app's page, which restores the address. This also
+      // carries Apple / Google sign-in back to the app (/app/auth?access_token=…),
+      // so it runs before anything below reads the address.
+      var appPath = (location.pathname.match(/^\/app(\/.*)?$/) || [])
+      // (/app/index.html only lands here if the app isn't deployed: no loop.)
+      if (appPath[0] !== undefined && appPath[1] !== '/index.html') {
+        location.replace('/app/index.html?route=' + encodeURIComponent((appPath[1] || '/') + location.search + location.hash))
+        return
+      }
+
       // The Base44 app this page belongs to (not a secret: it's in every request).
       var APP_ID = '6ae33a4fc9fab5ae61fd03a5'
       var giftToken = (location.pathname.match(/^\/gift\/([a-z0-9]+)\/?$/) || [])[1]
@@ -313,6 +334,14 @@
         return /^wishly:\/\//.test(to)
       }
       var say = function (text) { document.getElementById('message').textContent = text }
+
+      // The iPhone app (still on Base44) starts Apple / Google sign-in on this
+      // page. Now that trywishly.co is served from Google Cloud, hand those
+      // requests to Base44's own address, where the rest of the flow lives.
+      if (!/base44\.app$/.test(location.hostname) && (query.get('start') || query.get('access_token'))) {
+        location.replace('https://wishly-61fd03a5.base44.app/' + location.search)
+        return
+      }
 
       var provider = query.get('start')
       if (provider === 'google' || provider === 'apple') {
@@ -344,7 +373,10 @@
         // Store Connect) go to the matching page; anything else, the homepage.
         var OLD = {
           '/privacy': '/privacy.html', '/privacy-choices': '/privacy.html', '/ai-disclosure': '/privacy.html',
-          '/terms': '/terms.html', '/refund-policy': '/terms.html', '/delivery-policy': '/terms.html',
+          '/terms': '/terms.html', '/refund-policy': '/refund.html', '/delivery-policy': '/delivery.html',
+          '/refunds': '/refund.html', '/refund': '/refund.html', '/cancellation-policy': '/refund.html',
+          '/shipping': '/delivery.html', '/shipping-policy': '/delivery.html', '/delivery': '/delivery.html',
+          '/contact-us': '/support.html',
           '/song-licence': '/terms.html', '/copyright': '/terms.html', '/seller': '/terms.html',
           '/contact': '/support.html', '/support': '/support.html', '/faq': '/support.html', '/help': '/support.html',
         }
@@ -395,7 +427,10 @@
         document.getElementById('home').hidden = true
         document.getElementById('gift').hidden = false
         var $ = function (id) { return document.getElementById(id) }
-        fetch('/api/apps/' + APP_ID + '/functions/getGift', {
+        // Wishly's own API on Google Cloud (Firebase Hosting sends /api/* there);
+        // Base44's address while this page is still served from Base44.
+        var giftApi = /base44\.app$/.test(location.hostname) ? '/api/apps/' + APP_ID + '/functions/getGift' : '/api/fn/getGift'
+        fetch(giftApi, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, opened: true }),
         })
           .then(function (res) { if (!res.ok) throw new Error(); return res.json() })

@@ -1,19 +1,29 @@
-// An App Store purchase, checked against Apple's signature before it's saved
-// (base44/shared/appStore.ts). Only the backend functions recordPurchase,
-// getCredits and startSong read or write these; the app never touches them.
+// A verified purchase: an App Store purchase, checked against Apple's
+// signature (base44/shared/appStore.ts), or a website payment, checked with
+// Razorpay (base44/shared/razorpay.ts). Only backend functions read or write
+// these; the app never touches them.
 {
   "name": "Purchase",
   "type": "object",
   "title": "Purchase",
-  "description": "A verified App Store purchase: one song, or a month or year of a plan",
+  "description": "A verified purchase (App Store or website): one song, or a month or year of a plan",
   "properties": {
-    // Apple's transaction id: one per purchase, and one per plan renewal.
+    // Apple's transaction id (one per purchase, and one per plan renewal), or
+    // Razorpay's payment id (pay_…) for a website payment.
     "transaction_id": { "type": "string" },
+    // Apple's original transaction id, or Razorpay's order id (order_…).
     "original_transaction_id": { "type": "string" },
+    // An App Store product id, or web.song for the website.
     "product_id": { "type": "string" },
     "kind": { "type": "string", "enum": ["song", "monthly", "yearly"] },
-    // Sandbox for TestFlight and test accounts, Production on the App Store.
+    // Apple: Sandbox for TestFlight and test accounts, Production on the App
+    // Store. Website: RazorpayTest (test keys) or Razorpay.
     "environment": { "type": "string" },
+    // Where it was bought: apple (also when missing, on older rows) or razorpay.
+    "source": { "type": "string", "enum": ["apple", "razorpay"] },
+    // Website payments: what was charged, in the currency's smallest unit (cents).
+    "amount": { "type": ["number", "null"] },
+    "currency": { "type": ["string", "null"] },
     // The Wishly account that bought it.
     "buyer": { "type": "string" },
     "purchased_at": { "type": "string" },

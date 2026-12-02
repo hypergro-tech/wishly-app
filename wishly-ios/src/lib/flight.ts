@@ -4,6 +4,8 @@ import { router } from 'expo-router'
 import type { ComponentRef } from 'react'
 import type { View } from 'react-native'
 
+import { frameLeft } from '@/lib/frame'
+
 export type Rect = { x: number; y: number; width: number; height: number }
 
 let origin: Rect | null = null
@@ -16,7 +18,8 @@ export function openPlayer(from?: ComponentRef<typeof View> | null) {
     return
   }
   from.measureInWindow((x, y, width, height) => {
-    origin = width > 0 ? { x, y, width, height } : null
+    // On the website the player sits in the app's column, not the window.
+    origin = width > 0 ? { x: x - frameLeft(), y, width, height } : null
     router.push('/player')
   })
 }

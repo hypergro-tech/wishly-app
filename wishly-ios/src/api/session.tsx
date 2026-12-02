@@ -9,13 +9,26 @@
 // Without a Base44 app ID the on-device demo store plays the same part, so the
 // whole flow can be tried on a phone.
 
+import {
+  GoogleAuthProvider,
+  OAuthProvider,
+  createUserWithEmailAndPassword,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  type User as FirebaseUser,
+} from 'firebase/auth'
 import * as Linking from 'expo-linking'
 import * as WebBrowser from 'expo-web-browser'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 
 import { forgetUser, identify, track } from '@/lib/analytics'
-import { BASE44_APP_ID, b44, forgetSession, initBase44, isBase44, rememberToken, TOKEN_KEY, tokenStore } from './base44Client'
+import { BASE44_APP_ID, b44, forgetSession, initBase44, isBase44, isGcp, rememberToken, TOKEN_KEY, tokenStore } from './base44Client'
+import { firebaseAuth } from './gcpClient'
 
 export type User = { id: string; email: string; full_name?: string }
 export type Provider = 'apple' | 'google'
@@ -40,11 +53,36 @@ const SessionContext = createContext<Session | null>(null)
 
 export class AuthError extends Error {}
 
+// The website build (trywishly.co/app, EXPO_BASE_URL = '/app') is served from
+// the Base44 app's own address, so sign-in starts and ends on the same site.
+const WEBSITE = Platform.OS === 'web' && Boolean(process.env.EXPO_BASE_URL)
 // Base44's hosted app address, needed for Apple and Google sign-in.
-const APP_URL = process.env.EXPO_PUBLIC_BASE44_APP_URL?.replace(/\/$/, '')
+const APP_URL = (WEBSITE ? window.location.origin : process.env.EXPO_PUBLIC_BASE44_APP_URL)?.replace(/\/$/, '')
 // Where Base44 sends people back after Apple / Google. Defaults to the app's own
-// link; set a web page that forwards to it if Base44 only accepts https.
-const returnLink = () => Linking.createURL('auth')
+// link (on the web, under the site's base path, e.g. /app/auth); set a web page
+// that forwards to it if Base44 only accepts https.
+const returnLink = () => Linking.createURL(Platform.OS === 'web' ? `${process.env.EXPO_BASE_URL ?? ''}/auth` : 'auth')
+
+// Wishly's own backend (Google Cloud): Firebase Authentication. An email and
+// password account can be used once its email is confirmed (the API checks
+// the same), because songs and purchases are tied to the email.
+const asUser = (u: FirebaseUser): User => ({ id: u.uid, email: (u.email ?? '').toLowerCase(), full_name: u.displayName ?? undefined })
+// Every account needs a confirmed email (Google and Apple confirm theirs).
+const confirmed = (u: FirebaseUser | null): u is FirebaseUser => Boolean(u?.emailVerified)
+const firebaseCode = (e: unknown) => String((e as { code?: string })?.code ?? '')
+// After the confirmation link, Firebase's page offers a way back here.
+const linkSettings = () =>
+  Platform.OS === 'web' && typeof window !== 'undefined' ? { url: `${window.location.origin}${process.env.EXPO_BASE_URL ?? ''}/` } : undefined
+const FIREBASE_REASONS: Record<string, string> = {
+  'auth/weak-password': 'Use at least 8 characters for your password.',
+  'auth/invalid-email': 'Check your email address.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+  'auth/network-request-failed': 'Check your connection and try again.',
+  'auth/user-disabled': 'This account has been turned off. Write to hello@trywishly.co.',
+  'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.',
+  'auth/operation-not-allowed': 'That way of signing in isn’t available yet. Use email for now.',
+  'auth/account-exists-with-different-credential': 'You signed up another way before. Use that button, or email.',
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
@@ -55,6 +93,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     ;(async () => {
       await initBase44()
+      if (isGcp) {
+        const auth = firebaseAuth()
+        await auth.authStateReady().catch(() => {})
+        const u = auth.currentUser
+        if (confirmed(u)) {
+          latest.current = asUser(u)
+          setUser(latest.current)
+          identify(latest.current.id)
+        }
+        setReady(true)
+        return
+      }
       // No saved login: skip asking Base44, which would only answer 401.
       if (isBase44 && !(await tokenStore.get())) {
         setReady(true)
@@ -102,7 +152,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await finish(access_token, signedIn)
   }
 
+  function finishFirebase(u: FirebaseUser) {
+    latest.current = asUser(u)
+    setUser(latest.current)
+    identify(latest.current.id)
+    track('signed_in')
+  }
+
   async function signInWithProvider(provider: Provider) {
+    if (isGcp) {
+      const p = provider === 'google' ? new GoogleAuthProvider() : new OAuthProvider('apple.com')
+      if (p instanceof OAuthProvider) { p.addScope('email'); p.addScope('name') }
+      try {
+        const { user: u } = await signInWithPopup(firebaseAuth(), p)
+        finishFirebase(u)
+        return true
+      } catch (e) {
+        const code = firebaseCode(e)
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return false
+        throw new AuthError(FIREBASE_REASONS[code] ?? 'That didn’t finish signing you in. Try again, or use email.')
+      }
+    }
     if (!isBase44) {
       const { access_token, user: signedIn } = await b44().auth.signInWithProvider(provider)
       await finish(access_token, signedIn)
@@ -125,6 +195,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function continueWithEmail(email: string, password: string) {
+    if (isGcp) {
+      const auth = firebaseAuth()
+      try {
+        const { user: u } = await signInWithEmailAndPassword(auth, email.trim(), password)
+        if (confirmed(u)) {
+          finishFirebase(u)
+          return 'signed-in' as const
+        }
+        // Signed up before but never confirmed: send the link again.
+        await sendEmailVerification(u, linkSettings()).catch(() => {})
+        return 'needs-code' as const
+      } catch (e) {
+        const code = firebaseCode(e)
+        // Firebase doesn't say whether the email exists (so nobody can probe
+        // for accounts): try making a new one.
+        if (!/invalid-credential|user-not-found|wrong-password|invalid-login-credentials/.test(code)) {
+          throw new AuthError(FIREBASE_REASONS[code] ?? 'Something went wrong. Try again in a moment.')
+        }
+      }
+      try {
+        const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password)
+        await sendEmailVerification(u, linkSettings())
+        return 'needs-code' as const
+      } catch (e) {
+        const code = firebaseCode(e)
+        if (code === 'auth/email-already-in-use') {
+          throw new AuthError('That email and password don’t match. Try again, or reset your password. If you signed up with Apple or Google, use that button instead.')
+        }
+        throw new AuthError(FIREBASE_REASONS[code] ?? 'Something went wrong. Try again in a moment.')
+      }
+    }
     try {
       await login(email, password)
       return 'signed-in' as const
@@ -148,6 +249,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function confirmCode(email: string, code: string, password: string) {
+    if (isGcp) {
+      // "I've confirmed it": check with Firebase that the link was opened.
+      const u = firebaseAuth().currentUser
+      if (!u) throw new AuthError('Sign in again with your email and password.')
+      await reload(u).catch(() => {})
+      if (!u.emailVerified) throw new AuthError('We haven’t seen the confirmation yet. Open the link in the email we sent, then tap again.')
+      await u.getIdToken(true) // a fresh token that says the email is confirmed
+      finishFirebase(u)
+      return
+    }
     try {
       await b44().auth.verifyOtp({ email: email.trim(), otpCode: code.trim() })
     } catch {
@@ -160,11 +271,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const resendCode = async (email: string) => { await b44().auth.resendOtp(email.trim()) }
-  const resetPassword = async (email: string) => { await b44().auth.resetPasswordRequest(email.trim()) }
+  async function resendCode(email: string) {
+    if (isGcp) {
+      const u = firebaseAuth().currentUser
+      if (!u) throw new AuthError('Sign in again with your email and password.')
+      try {
+        await sendEmailVerification(u, linkSettings())
+      } catch (e) {
+        throw new AuthError(FIREBASE_REASONS[firebaseCode(e)] ?? 'Couldn’t send it. Try again in a moment.')
+      }
+      return
+    }
+    await b44().auth.resendOtp(email.trim())
+  }
+  async function resetPassword(email: string) {
+    // Firebase answers the same whether or not the account exists.
+    if (isGcp) return sendPasswordResetEmail(firebaseAuth(), email.trim(), linkSettings()).catch(() => {})
+    await b44().auth.resetPasswordRequest(email.trim())
+  }
 
   async function signOut() {
-    if (!isBase44) await b44().auth.forget()
+    if (isGcp) await firebaseSignOut(firebaseAuth()).catch(() => {})
+    else if (!isBase44) await b44().auth.forget()
     await forgetSession()
     latest.current = null
     setUser(null)
@@ -173,7 +301,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Removes the account and every song in it (base44/functions/deleteAccount).
   async function deleteAccount() {
-    if (isBase44) await b44().functions.invoke('deleteAccount', {})
+    if (isBase44 || isGcp) await b44().functions.invoke('deleteAccount', {})
     else await b44().auth.deleteAccount()
     await signOut()
   }
@@ -187,7 +315,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider
-      value={{ ready, user, isBase44, signInWithProvider, continueWithEmail, confirmCode, resendCode, resetPassword, signOut, deleteAccount, setAfterSignIn, runAfterSignIn }}
+      value={{ ready, user, isBase44: isBase44 || isGcp, signInWithProvider, continueWithEmail, confirmCode, resendCode, resetPassword, signOut, deleteAccount, setAfterSignIn, runAfterSignIn }}
     >
       {children}
     </SessionContext.Provider>
