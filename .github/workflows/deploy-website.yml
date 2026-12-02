@@ -1,0 +1,64 @@
+# Publishes trywishly.co (Firebase Hosting site `trywishly`) whenever main
+# changes the website or the app, e.g. when the blog agent's approved article
+# is merged. Signs in to Google Cloud without a stored key (Workload Identity
+# Federation): Google only trusts runs from main of hypergro-tech/wishly-app,
+# and the account can only publish the website (not the API or the database).
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wishly-ios/site/**'
+      - 'wishly-ios/src/**'
+      - 'wishly-ios/public/**'
+      - 'wishly-ios/assets/**'
+      - 'wishly-ios/app.json'
+      - 'wishly-ios/app.config.ts'
+      - 'wishly-ios/package-lock.json'
+      - 'wishly-ios/scripts/build-web.sh'
+      - 'wishly-ios/scripts/deploy-site.mjs'
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the one running.
+concurrency:
+  group: deploy-website
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # to sign in to Google Cloud
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wishly-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: wishly-ios/package-lock.json
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/284578731712/locations/global/workloadIdentityPools/wishly-github/providers/wishly-app
+          service_account: wishly-deployer@hypergro-deployment-vibes.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - run: npm ci
+
+      - name: Build the web app
+        env:
+          WISHLY_GIFT_BASE_URL: ${{ vars.WISHLY_GIFT_BASE_URL || 'https://trywishly.co' }}
+          WISHLY_POSTHOG_KEY: ${{ vars.WISHLY_POSTHOG_KEY }}
+        run: sh scripts/build-web.sh
+
+      - name: Publish
+        run: node scripts/deploy-site.mjs

@@ -27,8 +27,9 @@ export default function AuthReturn() {
         if (token) {
           await rememberToken(token)
           window.close()
-          // Still open: load the app afresh so it starts signed in.
-          window.location.replace('/')
+          // Still open: load the app afresh so it starts signed in (at /app/ on
+          // the website, where EXPO_BASE_URL is '/app').
+          window.location.replace(`${process.env.EXPO_BASE_URL ?? ''}/`)
           return
         }
       }
