@@ -29,6 +29,9 @@ export default function Profile() {
   const [reminders, setReminders] = useState(true)
   useEffect(() => { remindersOff().then((off) => setReminders(!off)) }, [])
   const plan = wallet.plan ? planById(wallet.plan.id) : null
+  // The website: no App Store to restore from, and no phone notifications or
+  // reminders (they're the iPhone's), so those rows stay in the app only.
+  const web = wallet.web
   const refill = wallet.refillsOn?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
   const restore = async () => {
@@ -93,12 +96,12 @@ export default function Profile() {
         <Section title="Your plan">
           <Row
             label={plan ? `${plan.name} plan` : 'No plan'}
-            detail={plan ? `${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}` : 'See plans'}
+            detail={plan ? `${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}` : web ? 'Buy a song' : 'See plans'}
             onPress={() => router.push('/plans')}
           />
           {wallet.singles > 0 && <Row label="Single songs" detail={`${wallet.singles} to use`} onPress={() => router.push('/plans')} />}
           {plan && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
-          <Row label="Restore purchases" onPress={restore} />
+          {!web && <Row label="Restore purchases" onPress={restore} />}
           {wallet.isTest && (wallet.plan || wallet.singles > 0) ? <Row label="Clear test purchases" onPress={() => wallet.resetTest()} /> : null}
         </Section>
 
@@ -107,7 +110,7 @@ export default function Profile() {
           <Row label="Start a new song" onPress={() => router.navigate('/create')} />
         </Section>
 
-        <Section title="Settings">
+        {!web && <Section title="Settings">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: shade(0.06) }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.regular, { fontSize: 16, color: colors.text }]}>Reminders and offers</Text>
@@ -132,7 +135,7 @@ export default function Profile() {
               Alert.alert('Test notification', result)
             }} />
           )}
-        </Section>
+        </Section>}
 
         <Section title="Help">
           {HELP.map((p) => <Row key={p.path} label={p.label} onPress={() => openSitePage(p.path)} />)}

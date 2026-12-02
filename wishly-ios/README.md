@@ -227,6 +227,62 @@ First TestFlight build, once you're on the Apple Developer team as Admin:
 runs the `deleteAccount` function, which deletes the buyer's orders (so gift links stop
 working) and their Base44 user. Base44 keeps a removed user in "Recently deleted" for 30 days.
 
+## Google Cloud backend and the website (trywishly.co/app)
+
+Wishly is moving off Base44 to its own backend on Google Cloud (project
+`hypergro-deployment-vibes`, region `us-central1`). The website runs on it now; the iPhone app
+stays on Base44 until it moves over in an update (with existing users, songs and purchases
+copied across). Everything **scales to zero**: no users, no running servers, no bill beyond
+storage.
+
+| Piece | Where |
+| --- | --- |
+| API (`server/main.ts`) | Cloud Run `wishly-api`, 0 to 10 instances, `https://wishly-api-284578731712.us-central1.run.app` |
+| Backend functions | the same `base44/functions/*/entry.ts`, unchanged: `server/shim` stands in for Base44's SDK |
+| Database | Firestore database `wishly` (one collection per entity; rules deny all direct access: `server/firestore.rules`) |
+| Song audio | private bucket `wishly-songs-hypergro-deployment-vibes`, served as 6-hour signed links; deleted with the order |
+| Song jobs | Cloud Tasks queue `wishly-songs` calls `/api/tasks/makeSong` (signed as the service account) |
+| Sign-in | Firebase Authentication (Identity Platform) tenant `wishly-fe3oi`: Wishly's own users, separate from other apps in the project. Email accounts confirm by link; min 8-character passwords |
+| Secrets | Secret Manager: `GEMINI_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_BUYERS` |
+| Website | Firebase Hosting site `trywishly` (`https://trywishly.web.app`; trywishly.co once its DNS points there) |
+
+- **Deploy the API:** `sh server/deploy.sh` (Cloud Build, then Cloud Run). **The site:**
+  `sh scripts/build-web.sh && node scripts/deploy-site.mjs`. **Firestore rules:** `sh server/firestore-rules.sh`.
+  All use your `gcloud` login.
+- **Add a secret value:** `printf '%s' "$VALUE" | gcloud secrets versions add NAME --data-file=- --project hypergro-deployment-vibes`, then redeploy the API.
+- **Run the API locally** against the real project: `GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) deno task --config server/deno.json dev` (port 8080); type-check with `deno task --config server/deno.json check`.
+- **Security:** buyers are checked by their Firebase ID token (right tenant; email confirmed for
+  email accounts); the Order rules and field limits come from `base44/entities/order.jsonc`
+  (`server/lib/schema.ts`); server-only fields can't be written by the app; bodies are capped;
+  the API key only works for sign-in from Wishly's addresses; the service account can only reach
+  Wishly's database, bucket, queue and secrets.
+- **The app** picks the backend with `EXPO_PUBLIC_BACKEND=gcp` (`src/api/gcpClient.ts`;
+  `src/api/session.tsx` signs in with Firebase). Without it, Base44 or the on-device demo as before.
+
+### The website
+
+- **Build:** `sh scripts/build-web.sh` writes `site/app/` (git-ignored). Only this build sets the
+  `/app` base path (`WISHLY_WEB_BASE` in `app.config.ts`), so iPhone builds and updates are unaffected.
+- **Addresses:** Firebase Hosting sends `/api/*` to the API, `/app/*` to the app's page, and
+  everything else to `site/index.html` (homepage, `/gift/<token>`, old addresses). Gift links
+  from the iPhone app (still on Base44) are looked up on Base44 when this database doesn't know them.
+- **On a computer** the app shows in a phone-width column (`public/index.html`, `src/lib/frame.ts`).
+- **Web differences:** alerts use the browser's dialogs (`src/lib/webAlert.ts`; React Native's do
+  nothing on the web); no notifications, reminders or Restore purchases; "More" sharing only
+  where the browser has a share sheet.
+- **Payments: Razorpay**, one song at a time in US dollars ($29, first song 5% off as in
+  `shared/offer.ts`). Plans stay in the iPhone app. `razorpayOrder` makes the order at the
+  backend's price, Razorpay's checkout takes the card, `razorpayPaid` checks the signature and
+  asks Razorpay for the payment, and `razorpayWebhook` hears payments, refunds and disputes
+  directly. All save to the `Purchase` entity (`source: 'razorpay'`), like Apple's. Before
+  paying, the buyer ticks that the song is made straight away (needed for the no-refund policy
+  in the UK/EU; see `site/refund.html`). While on test keys only `RAZORPAY_TEST_BUYERS` can pay.
+  Razorpay webhook (test and live mode each): `https://trywishly.web.app/api/fn/razorpayWebhook`
+  (trywishly.co once moved), events `payment.captured`, `order.paid`, `refund.processed`,
+  `payment.dispute.lost`.
+- **Tests:** `deno test -A --no-check --config scripts/payment-tests/deno.json scripts/payment-tests/pay_test.ts`
+  runs the payment functions against a fake Razorpay and an in-memory store.
+
 ## Checks
 
 ```bash

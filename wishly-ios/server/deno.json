@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "base44:runtime": "./shim/runtime.ts",
+    "npm:@base44/sdk@0.8.57": "./shim/sdk.ts"
+  },
+  "lint": { "rules": { "exclude": ["no-import-prefix"] } },
+  "tasks": {
+    "check": "deno check main.ts",
+    "dev": "deno run --allow-net --allow-env --allow-read main.ts"
+  }
+}

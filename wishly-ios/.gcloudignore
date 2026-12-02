@@ -1,0 +1,7 @@
+# Only the API's files are sent to Cloud Build (server/deploy.sh).
+*
+!base44/
+!base44/**
+!server/
+!server/**
+server/**/*_test.ts
