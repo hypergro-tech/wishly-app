@@ -1,5 +1,7 @@
 // The Base44 SDK makes request IDs with `uuid`, which needs crypto.getRandomValues.
 import 'react-native-get-random-values'
+// The website: alerts as browser dialogs (React Native's do nothing there).
+import '@/lib/webAlert'
 
 import { setAudioModeAsync } from 'expo-audio'
 import { Stack, router } from 'expo-router'

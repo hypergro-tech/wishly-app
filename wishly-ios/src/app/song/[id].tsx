@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { track } from '@/lib/analytics'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
 
 import { realSongs } from '@/api/base44Client'
@@ -343,7 +343,8 @@ function Give({ order }: { order: Order }) {
     success()
     Alert.alert('Link copied', `Paste it in a message to ${name}, or add it to your story with a link sticker.`, [
       { text: 'Not now', style: 'cancel' },
-      { text: 'Open Instagram', onPress: () => open('instagram://app').catch(() => open('https://www.instagram.com/direct/inbox/')) },
+      // A computer has no Instagram app to open: the website goes to its inbox.
+      { text: 'Open Instagram', onPress: () => open(Platform.OS === 'web' ? 'https://www.instagram.com/direct/inbox/' : 'instagram://app').catch(() => open('https://www.instagram.com/direct/inbox/')) },
     ])
   }
   const message = `${text}\n${link}`
@@ -354,7 +355,8 @@ function Give({ order }: { order: Order }) {
     { label: 'Email', icon: <EmailIcon />, go: () => (link ? open(`mailto:?subject=${encodeURIComponent(`A song for ${name}`)}&body=${encodeURIComponent(`${text}\n\n${link}`)}`) : needLink()) },
     { label: 'Copy link', icon: <LinkIcon />, go: async () => { if (!link) return needLink(); await Clipboard.setStringAsync(link); success(); setSent(true) } },
     { label: 'More', icon: <MoreIcon />, go: share },
-  ]
+  // Browsers without a share sheet (most computers) can't do "More".
+  ].filter((t) => t.label !== 'More' || Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator))
   const opened = order.gift?.opened_count ?? 0
   // The ribbon draws itself round the cover once it's sent; it stays on songs already given.
   const ribbon = sent ? <Ribbon width={320} draw /> : opened ? <Ribbon width={320} /> : null
