@@ -280,6 +280,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         ...(isPlan ? { subscription_id: order.subscription_id } : { order_id: order.order_id, amount: order.amount, currency: order.currency }),
         name: order.name,
         description: order.description,
+        // Wishly's icon in the checkout (public/icons), not a placeholder letter.
+        image: `${window.location.origin}/icons/icon-192.png`,
         prefill: { email: order.email, name: order.full_name },
         readonly: { email: true },
         theme: { color: '#FF6B7A' },
