@@ -2,6 +2,8 @@
 import 'react-native-get-random-values'
 // The website: alerts as browser dialogs (React Native's do nothing there).
 import '@/lib/webAlert'
+// The website: catch the browser's install prompt early (offered from Profile).
+import '@/lib/pwa'
 
 import { setAudioModeAsync } from 'expo-audio'
 import { Stack, router } from 'expo-router'

@@ -45,3 +45,4 @@ example
 # The website build of the app (scripts/build-web.sh)
 dist-web/
 site/app/
+dist-app/

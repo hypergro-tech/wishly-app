@@ -2,10 +2,12 @@
 // Opens from Create song when the buyer has no songs left, and from Profile.
 // Apple asks a subscription screen to show each plan's length and price, how
 // renewal and cancelling work, Restore purchases, and the Terms and Privacy.
-// On the website (wallet.web) it sells one song through Razorpay instead: the
-// price after any first-time offer, a box to tick agreeing the song is made
-// straight away (so it can't then be cancelled; site/refund.html), and links
-// to the Terms, Refund policy and Privacy.
+// On the website (wallet.web) it sells through Razorpay instead: one song at
+// the price after any first-time offer, or a plan as a Razorpay subscription.
+// The buyer ticks a box first: for a song, that it's made straight away (so it
+// can't then be cancelled; site/refund.html); for a plan, also that it renews
+// automatically until they cancel (US auto-renewal rules). Links to the Terms,
+// Refund policy and Privacy.
 import { track, trackFailure } from '@/lib/analytics'
 import * as WebBrowser from 'expo-web-browser'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -37,7 +39,7 @@ export default function Plans() {
   // From Review (a song waiting) the single song comes first; from Profile's
   // "See plans" the person is looking at plans, so the monthly plan does.
   // The website only sells single songs.
-  const [chosen, setChosen] = useState<PlanId>(wallet.web ? 'song' : preset ?? (name ? 'song' : 'monthly'))
+  const [chosen, setChosen] = useState<PlanId>(preset ?? (name ? 'song' : 'monthly'))
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null)
   const [done, setDone] = useState(false)
   // The website: the buyer ticks that the song is made straight away.
@@ -68,7 +70,8 @@ export default function Plans() {
   const year = price('yearly'), month = price('monthly')
   const saving = year.amount != null && month.amount != null && year.currency === month.currency ? yearlySaving(year.amount, month.amount) : yearlySaving()
   // A plan they already have isn't offered again.
-  const options = PLANS.filter((p) => p.id !== wallet.plan?.id && (!web || !p.per))
+  // On the website a second plan can't be bought while one is running.
+  const options = PLANS.filter((p) => p.id !== wallet.plan?.id && !(web && p.per && wallet.plan))
 
   async function buy() {
     setBusy('buy')
@@ -143,12 +146,10 @@ export default function Plans() {
   return (
     <ScrollView style={{ backgroundColor: colors.surface }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 26, paddingBottom: 32 }}>
       <Text accessibilityRole="header" style={[type.bold, { fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: colors.text }]}>
-        {name ? `One step to ${name}’s song` : web ? 'Buy a song' : 'Choose how to pay'}
+        {name ? `One step to ${name}’s song` : 'Choose how to pay'}
       </Text>
       <Body muted size={15} style={{ marginTop: 6, lineHeight: 21 }}>
-        {web
-          ? 'Pay once for this song. Monthly and yearly plans are in the Wishly iPhone app.'
-          : 'Pay for one song, or join a plan if you make songs for lots of people.'}
+        Pay for one song, or join a plan if you make songs for lots of people.
       </Body>
 
       <View accessibilityRole="radiogroup" style={{ marginTop: 20, gap: 10 }}>
@@ -160,7 +161,7 @@ export default function Plans() {
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               accessibilityLabel={`${p.name}, ${p.per ? `${price(p.id).label} a ${p.per}` : price(p.id).label}. ${blurb(p, price(p.id))}`}
-              onPress={() => { tap(); setChosen(p.id) }}
+              onPress={() => { tap(); setChosen(p.id); setAgreed(false) }}
               style={{
                 padding: 16,
                 borderRadius: radius.card,
@@ -206,7 +207,9 @@ export default function Plans() {
           >
             <CheckCircle checked={agreed} size={24} />
             <Text style={[type.regular, { flex: 1, fontSize: 14, lineHeight: 20, color: colors.text }]}>
-              I want my song made now, and I understand that once it starts, it can’t be cancelled or refunded, except as described in the{' '}
+              {plan.per
+                ? `I agree my ${plan.name.toLowerCase()} plan renews automatically at ${price(plan.id).label} a ${plan.per} until I cancel, and that each song is made as soon as I start it, so it can’t be refunded except as described in the `
+                : 'I want my song made now, and I understand that once it starts, it can’t be cancelled or refunded, except as described in the '}
               <Text accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(REFUND_URL)} style={[type.bold, { textDecorationLine: 'underline' }]}>Refund Policy</Text>.
             </Text>
           </Squish>
@@ -227,7 +230,9 @@ export default function Plans() {
 
       <Text style={[type.regular, { marginTop: 18, fontSize: 12, lineHeight: 17, color: colors.muted }]}>
         {web
-          ? `Charged once, in US dollars (${price(plan.id).label}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`
+          ? plan.per
+            ? `Charged now in US dollars (${price(plan.id).label}) by Razorpay, our payment provider, then automatically every ${plan.per} until you cancel. Cancel any time in Profile, under Your plan: it stays active to the end of the ${plan.per} you’ve paid for. Your ${SONGS_PER_MONTH} songs refill each month; unused songs don’t carry over. Your bank may add a currency conversion fee. By paying, you agree to our Terms of Use and Refund Policy.`
+            : `Charged once, in US dollars (${price(plan.id).label}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`
           : plan.per
           ? `Charged to your Apple Account when you confirm.${intro(plan) ? ` Your first ${plan.per} is ${intro(plan)}.` : ''} The ${plan.name.toLowerCase()} plan renews automatically at ${price(plan.id).label} a ${plan.per} unless you cancel at least 24 hours before it renews. Cancel any time in your iPhone’s Settings under your name, then Subscriptions. Your ${SONGS_PER_MONTH} songs refill each month; unused songs don’t carry over.`
           : 'Charged once to your Apple Account when you confirm. No subscription.'}

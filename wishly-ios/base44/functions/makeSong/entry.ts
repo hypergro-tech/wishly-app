@@ -24,6 +24,7 @@ import { makeTakes, type Keys, type Order } from '../../shared/song.ts'
 import { songInputs } from '../../shared/songPipeline.ts'
 import { together } from '../../shared/names.ts'
 import { overLimit } from '../../shared/limits.ts'
+import { sendSongReady } from '../../shared/email.ts'
 
 export default async function (req: Request) {
   try {
@@ -126,16 +127,20 @@ async function produce(admin: any, order: Order, keys: Keys, lyrics: { prompt: s
 
 // "Your song is ready" on the buyer's phone. The app saves the phone's push
 // address on the order after it's placed, so read the order again. Expo's
-// push service passes it on to Apple.
+// push service passes it on to Apple. No phone (a song made on the website):
+// an email instead (shared/email.ts), when email is set up.
 // deno-lint-ignore no-explicit-any
 async function tellBuyer(admin: any, order: Order) {
   const fresh = await admin.entities.Order.get(order.id).catch(() => null)
   const to = fresh?.push_token
+  const name = order.recipient?.name ? together(order.recipient) : 'their'
   if (typeof to !== 'string' || !to.startsWith('ExponentPushToken[')) {
-    console.log('push skipped: no phone address on the order', order.id)
+    const email = fresh?.created_by
+    const sent = await sendSongReady(email, { name, orderId: order.id, newVersion: (order.song_version || 1) > 1 })
+      .catch((e) => { console.error('email failed', order.id, String(e?.message ?? e)); return false })
+    console.log(sent ? 'email sent' : 'no phone address and email not set up', order.id)
     return
   }
-  const name = order.recipient?.name ? together(order.recipient) : 'their'
   const res = await fetch('https://exp.host/--/api/v2/push/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

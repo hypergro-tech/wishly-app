@@ -28,12 +28,12 @@ import { rememberOffer } from '@/lib/reminders'
 const IAP: typeof import('expo-iap') | null = Platform.OS === 'ios' ? (() => { try { return require('expo-iap') } catch { return null } })() : null
 type StorePurchase = import('expo-iap').Purchase
 
-// The website (trywishly.co/app) takes payment through Razorpay instead of
-// Apple: one song at a time, in US dollars (base44/shared/razorpay.ts). Plans
-// are only sold in the iPhone app.
+// The website (app.trywishly.co) takes payment through Razorpay instead of
+// Apple, in US dollars (base44/shared/razorpay.ts): one song as a payment, a
+// monthly or yearly plan as a Razorpay subscription.
 const WEB_PAY = Platform.OS === 'web' && realSongs
 
-type RazorpayResult = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+type RazorpayResult = { razorpay_order_id?: string; razorpay_subscription_id?: string; razorpay_payment_id: string; razorpay_signature: string }
 type RazorpayCheckout = new (options: object) => { open: () => void; on: (event: string, fn: (r: unknown) => void) => void }
 let checkoutScript: Promise<RazorpayCheckout> | null = null
 
@@ -61,7 +61,7 @@ const PLAN_SKUS = PLANS.filter((p) => p.per).map((p) => p.productId)
 // The backend's count (base44/shared/credits.ts).
 type Credits = {
   required: boolean
-  plan: { id: Exclude<PlanId, 'song'>; since: string; renews_on: string; refills_on: string } | null
+  plan: { id: Exclude<PlanId, 'song'>; since: string; renews_on: string; refills_on: string; source?: 'apple' | 'razorpay'; cancelled?: boolean } | null
   plan_songs_left: number
   singles: number
   songs_left: number
@@ -123,6 +123,12 @@ type Wallet = {
   restore: () => Promise<boolean>
   spendSong: () => Promise<void>
   resetTest: () => Promise<void>
+  // Where the plan is managed: Apple (iPhone) or Razorpay (website), and
+  // whether a website plan is cancelled (it runs to refillsOn's period end).
+  planSource: 'apple' | 'razorpay' | null
+  planCancelled: boolean
+  planEnds: Date | null
+  cancelPlan: () => Promise<void>
   isTest: boolean // test purchases on this phone, not Apple
   web: boolean // the website: Razorpay, one song at a time, no Apple
   launched: boolean // the backend's launch switch: real purchases only
@@ -256,22 +262,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(KEY, JSON.stringify(next))
   }
 
-  // The website: Razorpay's checkout for one song. The backend sets the price
-  // (with the first-time offer) and checks the payment with Razorpay.
+  // The website: Razorpay's checkout, for one song (an order) or a plan (a
+  // subscription). The backend sets the price (with the first-time offer on a
+  // song) and checks the payment with Razorpay.
   async function payOnWeb(id: PlanId) {
     if (!userRef.current) throw new SignInFirst('Sign in first')
-    if (id !== 'song') throw new Error('Plans are available in the iPhone app')
+    const isPlan = id !== 'song'
     const before = credits?.songs_left ?? 0
-    const order = (await b44().functions.invoke('razorpayOrder', { product: 'song' })).data as {
-      key_id: string; order_id: string; amount: number; currency: string; name: string; description: string; email: string; full_name: string
+    const order = (await b44().functions.invoke('razorpayOrder', { product: id })).data as {
+      key_id: string; order_id?: string; subscription_id?: string; amount: number; currency: string; name: string; description: string; email: string; full_name: string
     }
     const Razorpay = await loadCheckout()
     const paid = await new Promise<RazorpayResult>((resolve, reject) => {
       const checkout = new Razorpay({
         key: order.key_id,
-        order_id: order.order_id,
-        amount: order.amount,
-        currency: order.currency,
+        // A plan's checkout takes the subscription; Razorpay knows its amount.
+        ...(isPlan ? { subscription_id: order.subscription_id } : { order_id: order.order_id, amount: order.amount, currency: order.currency }),
         name: order.name,
         description: order.description,
         prefill: { email: order.email, name: order.full_name },
@@ -286,7 +292,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       checkout.open()
     })
     try {
-      const next = await call('razorpayPaid', { order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature })
+      const next = await call('razorpayPaid', isPlan
+        ? { subscription_id: paid.razorpay_subscription_id ?? order.subscription_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature }
+        : { order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature })
+      if ((next as unknown as { error?: string })?.error) throw new Error((next as unknown as { error: string }).error)
       setCredits(next)
     } catch {
       // Paid, but the check didn't come back (a dropped connection). Razorpay's
@@ -294,7 +303,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       for (let i = 0; i < 4; i++) {
         await wait(2500)
         const next = await call('getCredits').catch(() => null)
-        if (next && next.songs_left > before) return setCredits(next)
+        if (next && (isPlan ? Boolean(next.plan) : next.songs_left > before)) return setCredits(next)
       }
       throw new PaidNotCounted('Paid, not counted yet')
     }
@@ -366,6 +375,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     return Boolean(latest.current.plan || latest.current.singles)
   }
 
+  // The website: cancel a Razorpay plan at the end of the period paid for.
+  async function cancelPlan() {
+    if (!userRef.current) throw new SignInFirst('Sign in first')
+    const next = await call('razorpayCancel')
+    if ((next as unknown as { error?: string })?.error) throw new Error((next as unknown as { error: string }).error)
+    setCredits(next)
+  }
+
   // Plan songs are used first, then single songs.
   async function spendSong() {
     // With Apple's store or the website's payments the backend spends the
@@ -409,6 +426,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     restore,
     spendSong,
     resetTest: () => save(EMPTY),
+    planSource: real && credits.plan ? credits.plan.source ?? 'apple' : null,
+    planCancelled: Boolean(real && credits.plan?.cancelled),
+    planEnds: real && credits.plan ? new Date(credits.plan.renews_on) : null,
+    cancelPlan,
     setAfterPurchase: (fn) => { after.current = fn },
     runAfterPurchase: () => {
       const fn = after.current

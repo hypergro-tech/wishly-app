@@ -2,8 +2,8 @@
 // keeps Apple's in-app purchases (appStore.ts); both end up as Purchase rows,
 // so a song bought on either works on both (credits.ts counts them the same).
 //
-// The website sells one song at a time, in US dollars. A plan (subscription)
-// is only sold in the iPhone app.
+// The website sells one song at a time, and the monthly and yearly plans as
+// Razorpay subscriptions, in US dollars (same prices as the iPhone app).
 //
 // How a payment is trusted:
 // 1. razorpayOrder makes a Razorpay order here, at the price set here, with
@@ -30,6 +30,15 @@ export const WEB_PRODUCTS = {
   song: { product_id: 'web.song', amount: 2900, currency: 'USD', name: 'One song', kind: 'song' as const },
 }
 export type WebProductId = keyof typeof WEB_PRODUCTS
+
+// Plans: Razorpay subscriptions. Each charge (the first, then every renewal)
+// is saved as a Purchase for that period, like an Apple plan renewal.
+export const WEB_PLANS = {
+  monthly: { product_id: 'web.monthly', amount: 3900, currency: 'USD', name: 'Monthly plan', kind: 'monthly' as const, period: 'monthly', months: 1, total_count: 120 },
+  yearly: { product_id: 'web.yearly', amount: 19900, currency: 'USD', name: 'Yearly plan', kind: 'yearly' as const, period: 'yearly', months: 12, total_count: 10 },
+}
+export type WebPlanId = keyof typeof WEB_PLANS
+const planByProduct = (productId?: string) => Object.values(WEB_PLANS).find((p) => p.product_id === productId)
 
 // The price after the first-time offer (shared/offer.ts), in cents.
 export const priceWithOffer = (amount: number, percent?: number | null) =>
@@ -98,9 +107,19 @@ export type RazorpayOrder = {
   status: string
   notes?: { buyer?: string; product?: string } | []
 }
+export type RazorpayPlan = { id: string; period: string; interval: number; item: { name: string; amount: number; currency: string } }
+export type RazorpaySubscription = {
+  id: string
+  plan_id: string
+  status: string
+  current_start?: number | null
+  current_end?: number | null
+  notes?: { buyer?: string; product?: string } | []
+}
 export type RazorpayPayment = {
   id: string
   order_id: string | null
+  invoice_id?: string | null
   amount: number
   currency: string
   status: 'created' | 'authorized' | 'captured' | 'refunded' | 'failed'
@@ -169,4 +188,102 @@ export async function revokePayment(admin: Admin, paymentId: string) {
   const rows = (await admin.entities.Purchase.filter({ transaction_id: paymentId })) || []
   for (const p of rows) if (!p.revoked) await admin.entities.Purchase.update(p.id, { revoked: true })
   return rows.length
+}
+
+// --- Plans (subscriptions) ---
+
+const notesOfSub = (x: RazorpaySubscription) => (Array.isArray(x.notes) ? {} : x.notes ?? {})
+const planIds = new Map<string, string>()
+
+// Razorpay's plan for a Wishly plan, made once per account and mode (test or live).
+export async function ensurePlan(id: WebPlanId): Promise<string> {
+  const want = WEB_PLANS[id]
+  const key = `${keys().id}:${id}`
+  if (planIds.has(key)) return planIds.get(key)!
+  const name = `Wishly ${want.name}`
+  for (let skip = 0; skip < 1000; skip += 100) {
+    const { items = [] } = await api<{ items: RazorpayPlan[] }>(`/plans?count=100&skip=${skip}`)
+    const found = items.find((p) => p.item?.name === name && p.item.amount === want.amount && p.item.currency === want.currency && p.period === want.period && p.interval === 1)
+    if (found) { planIds.set(key, found.id); return found.id }
+    if (items.length < 100) break
+  }
+  const made = await api<RazorpayPlan>('/plans', { period: want.period, interval: 1, item: { name, amount: want.amount, currency: want.currency, description: want.name } })
+  planIds.set(key, made.id)
+  return made.id
+}
+
+export async function createSubscription(id: WebPlanId, buyer: string) {
+  const plan = WEB_PLANS[id]
+  return await api<RazorpaySubscription>('/subscriptions', {
+    plan_id: await ensurePlan(id),
+    total_count: plan.total_count,
+    quantity: 1,
+    customer_notify: 1,
+    notes: { buyer, product: plan.product_id },
+  })
+}
+
+// Saves one paid period of a buyer's plan: the subscription is Wishly's, for
+// this buyer, and the payment is the plan's full price. Idempotent per payment.
+export async function recordPlanCharge(admin: Admin, subscriptionId: string, paymentId: string, opts: { expectBuyer?: string } = {}) {
+  const sub = await api<RazorpaySubscription>(`/subscriptions/${encodeURIComponent(subscriptionId)}`)
+  const notes = notesOfSub(sub)
+  const plan = planByProduct(notes.product)
+  const buyer = notes.buyer
+  if (!plan || !buyer) throw new PaymentError('This payment isn’t for a Wishly plan')
+  if (opts.expectBuyer && buyer !== opts.expectBuyer) throw new PaymentError('This payment belongs to another Wishly account', 403)
+  const payment = await api<RazorpayPayment>(`/payments/${encodeURIComponent(paymentId)}`)
+  if (payment.amount !== plan.amount || payment.currency !== plan.currency) throw new PaymentError('The payment doesn’t match the plan')
+  const refunded = payment.status === 'refunded' || payment.refund_status === 'full'
+  if (payment.status !== 'captured' && !refunded) throw new PaymentError('The payment hasn’t gone through', 402)
+
+  // The period this payment paid for: Razorpay's current cycle, or from the payment date.
+  const start = sub.current_start ? sub.current_start * 1000 : payment.created_at * 1000
+  const end = sub.current_end ? sub.current_end * 1000 : (() => { const d = new Date(start); d.setMonth(d.getMonth() + plan.months); return d.getTime() })()
+  const [existing] = (await admin.entities.Purchase.filter({ transaction_id: payment.id })) || []
+  if (existing) {
+    if (refunded && !existing.revoked) await admin.entities.Purchase.update(existing.id, { revoked: true })
+    return { buyer, purchase: existing }
+  }
+  await admin.entities.Purchase.create({
+    transaction_id: payment.id,
+    original_transaction_id: sub.id,
+    product_id: plan.product_id,
+    kind: plan.kind,
+    environment: keys().test ? 'RazorpayTest' : 'Razorpay',
+    source: 'razorpay',
+    amount: payment.amount,
+    currency: payment.currency,
+    buyer,
+    purchased_at: new Date(start).toISOString(),
+    expires_at: new Date(end).toISOString(),
+    revoked: refunded,
+    cancelled: false,
+  })
+  const rows = ((await admin.entities.Purchase.filter({ transaction_id: payment.id })) || []) as { id: string }[]
+  rows.sort((a, b) => a.id.localeCompare(b.id))
+  for (const extra of rows.slice(1)) await admin.entities.Purchase.delete(extra.id).catch(() => {})
+  return { buyer, purchase: rows[0] }
+}
+
+// Marks a plan as cancelled (it still runs to the end of the period paid for).
+export async function markPlanCancelled(admin: Admin, subscriptionId: string) {
+  const rows = (await admin.entities.Purchase.filter({ original_transaction_id: subscriptionId, source: 'razorpay' })) || []
+  for (const p of rows) if (!p.cancelled) await admin.entities.Purchase.update(p.id, { cancelled: true })
+  return rows.length
+}
+
+// The buyer's website plan subscription (the newest), if any.
+export async function buyersSubscription(admin: Admin, buyer: string): Promise<string | null> {
+  const rows = ((await admin.entities.Purchase.filter({ buyer, source: 'razorpay' })) || [])
+    .filter((p: { kind: string }) => p.kind !== 'song')
+    .sort((a: { purchased_at: string }, b: { purchased_at: string }) => b.purchased_at.localeCompare(a.purchased_at))
+  return rows[0]?.original_transaction_id ?? null
+}
+
+// After a refund: a fully refunded payment (song or plan period) stops counting.
+export async function revokeIfRefunded(admin: Admin, paymentId: string) {
+  const payment = await api<RazorpayPayment>(`/payments/${encodeURIComponent(paymentId)}`)
+  if (payment.status === 'refunded' || payment.refund_status === 'full') return revokePayment(admin, paymentId)
+  return 0
 }

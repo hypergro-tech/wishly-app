@@ -1,39 +1,39 @@
 #!/bin/sh
-# Builds the website version of the app into site/app/, served at /app next to
-# the homepage, blog and gift page (all in site/), on Wishly's own Google Cloud
-# backend. Then publish the whole site: `node scripts/deploy-site.mjs`.
+# Builds the web version of the Wishly app into dist-app/ (git-ignored), served
+# at the root of its own site: app.trywishly.co (Firebase Hosting site
+# `trywishly-app`), on Wishly's own Google Cloud backend. Publish with:
+#   node scripts/deploy-site.mjs app      (or `all` for the app and trywishly.co)
 #
-# Same code as the iPhone app. Only this build sets WISHLY_WEB_BASE, which
-# app.config.ts turns into the /app base path. The settings below are set here
-# rather than read from .env.local, so a testing value there (a local backend,
-# analytics debug) can't end up on the live site.
+# Same code as the iPhone app. The settings below are set here rather than read
+# from .env.local, so a testing value there (a local backend, analytics debug)
+# can't end up on the live site.
 #
-# WISHLY_GIFT_BASE_URL: where gift links open. trywishly.web.app until
-# trywishly.co points at Firebase Hosting; then https://trywishly.co.
+# WISHLY_GIFT_BASE_URL  where gift links open (the landing site serves /gift/<token>):
+#                       https://trywishly.co once its DNS points at Firebase Hosting.
+# WISHLY_AUTH_PROVIDERS sign-in buttons besides email, e.g. "google,apple", once
+#                       each is set up in the Wishly sign-in tenant.
+# WISHLY_POSTHOG_KEY    PostHog project key (public); empty = analytics off.
 set -e
 cd "$(dirname "$0")/.."
 
-rm -rf dist-web site/app
+rm -rf dist-app
 
-WISHLY_WEB_BASE=/app \
 EXPO_PUBLIC_BACKEND=gcp \
 EXPO_PUBLIC_FIREBASE_API_KEY=AIzaSyBbM62Rtk5Om4RwkpZaFG3sWvsvePY3NvM \
 EXPO_PUBLIC_FIREBASE_PROJECT=hypergro-deployment-vibes \
 EXPO_PUBLIC_FIREBASE_APP_ID=1:284578731712:web:e849cb0b7a60e579833f25 \
 EXPO_PUBLIC_FIREBASE_TENANT=wishly-fe3oi \
+EXPO_PUBLIC_AUTH_PROVIDERS="${WISHLY_AUTH_PROVIDERS:-}" \
 EXPO_PUBLIC_API_URL="${WISHLY_API_URL:-}" \
 EXPO_PUBLIC_BASE44_APP_ID= \
 EXPO_PUBLIC_BASE44_APP_URL= \
 EXPO_PUBLIC_BASE44_SERVER_URL= \
 EXPO_PUBLIC_AUTH_REDIRECT_URL= \
-EXPO_PUBLIC_GIFT_BASE_URL="${WISHLY_GIFT_BASE_URL:-https://trywishly.web.app}" \
+EXPO_PUBLIC_GIFT_BASE_URL="${WISHLY_GIFT_BASE_URL:-https://trywishly.co}" \
 EXPO_PUBLIC_SITE_URL=https://trywishly.co \
 EXPO_PUBLIC_POSTHOG_KEY="${WISHLY_POSTHOG_KEY:-}" \
 EXPO_PUBLIC_POSTHOG_DEBUG= \
 EXPO_PUBLIC_OFFER_PREVIEW= \
-  npx expo export --platform web --output-dir dist-web --clear
+  npx expo export --platform web --output-dir dist-app --clear
 
-mkdir -p site/app
-cp -R dist-web/. site/app/
-rm -rf dist-web
-echo "Built site/app/. Publish with: node scripts/deploy-site.mjs"
+echo "Built dist-app/. Publish with: node scripts/deploy-site.mjs app"
