@@ -1,9 +1,13 @@
 <!doctype html>
 <!--
-  Wishly's page on its Base44 address (https://wishly-61fd03a5.base44.app).
-  Published with `base44 site deploy`.
+  trywishly.co's homepage (Firebase Hosting site `trywishly`; published with
+  `node scripts/deploy-site.mjs landing`). Hosting serves this file for every
+  path that isn't a file, so it also does the jobs below. The web app itself
+  lives at app.trywishly.co; /app redirects there.
 
-  It carries Apple and Google sign-in back into the iPhone app. Base44 only
+  Until the iPhone app moves off Base44, sign-in requests from it are handed
+  to Base44's address (https://wishly-61fd03a5.base44.app), where this same
+  page carries Apple and Google sign-in back into the iPhone app. Base44 only
   returns a sign-in to this address, so the app opens it first:
     /?start=google&app_id=…&to=wishly://auth   remembers `to`, then starts Base44's sign-in
     /?access_token=…                            Base44's return: hands the token to the app
