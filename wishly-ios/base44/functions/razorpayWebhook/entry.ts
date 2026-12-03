@@ -6,17 +6,19 @@
 // Set it up in Razorpay → Account & Settings → Webhooks (once for test mode,
 // once for live mode), with the same secret as RAZORPAY_WEBHOOK_SECRET:
 //   URL: https://trywishly.co/api/apps/6ae33a4fc9fab5ae61fd03a5/functions/razorpayWebhook
-//   Events: payment.captured, order.paid, refund.processed, payment.dispute.lost
+//   Events: payment.captured, order.paid, refund.processed, payment.dispute.lost,
+//   subscription.charged, subscription.cancelled, subscription.completed
 // POST (Razorpay's event) -> 200 when handled (Razorpay retries anything else).
 
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57'
 
-import { PaymentError, hmacHex, recordPayment, revokePayment, sameText, webhookSecret } from '../../shared/razorpay.ts'
+import { PaymentError, hmacHex, markPlanCancelled, recordPayment, recordPlanCharge, revokeIfRefunded, revokePayment, sameText, webhookSecret } from '../../shared/razorpay.ts'
 
 type Event = {
   event: string
   payload?: {
-    payment?: { entity?: { id?: string } }
+    payment?: { entity?: { id?: string; invoice_id?: string | null } }
+    subscription?: { entity?: { id?: string } }
     refund?: { entity?: { payment_id?: string } }
     dispute?: { entity?: { payment_id?: string } }
   }
@@ -44,6 +46,8 @@ export default async function (req: Request) {
       case 'payment.captured':
       case 'order.paid': {
         const id = e.payload?.payment?.entity?.id
+        // A plan's charges arrive as subscription.charged instead.
+        if (e.payload?.payment?.entity?.invoice_id) break
         if (id) {
           const { buyer } = await recordPayment(admin, id)
           console.log('razorpayWebhook saved', e.event, id, buyer)
@@ -54,14 +58,26 @@ export default async function (req: Request) {
       case 'refund.created': {
         // A partial refund still leaves the song paid for; a full one doesn't.
         const id = e.payload?.refund?.entity?.payment_id ?? e.payload?.payment?.entity?.id
-        // recordPayment reads the payment's refund state from Razorpay.
-        if (id) await recordPayment(admin, id)
-        console.log('razorpayWebhook refund', id)
+        // Razorpay says whether it's a full refund (one song or a plan period).
+        if (id) console.log('razorpayWebhook refund', id, await revokeIfRefunded(admin, id))
         break
       }
       case 'payment.dispute.lost': {
         const id = e.payload?.dispute?.entity?.payment_id ?? e.payload?.payment?.entity?.id
         if (id) console.log('razorpayWebhook dispute lost', id, await revokePayment(admin, id))
+        break
+      }
+      case 'subscription.charged': {
+        // A plan's period paid for: the first one, or a renewal.
+        const sub = e.payload?.subscription?.entity?.id, pay = e.payload?.payment?.entity?.id
+        if (sub && pay) console.log('razorpayWebhook plan charged', sub, pay, (await recordPlanCharge(admin, sub, pay)).buyer)
+        break
+      }
+      case 'subscription.cancelled':
+      case 'subscription.completed': {
+        // Still runs to the end of the period paid for; it just won't renew.
+        const sub = e.payload?.subscription?.entity?.id
+        if (sub) console.log('razorpayWebhook plan ended', e.event, sub, await markPlanCancelled(admin, sub))
         break
       }
       default:

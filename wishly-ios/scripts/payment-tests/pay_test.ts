@@ -14,13 +14,14 @@ const order = (await import(`${FN}/razorpayOrder/entry.ts`)).default
 const paid = (await import(`${FN}/razorpayPaid/entry.ts`)).default
 const webhook = (await import(`${FN}/razorpayWebhook/entry.ts`)).default
 const startCredits = (await import(`${FN}/getCredits/entry.ts`)).default
+const cancel = (await import(`${FN}/razorpayCancel/entry.ts`)).default
 
 const KEY_SECRET = 'test_secret_abc', HOOK_SECRET = 'hook_secret_xyz'
 ;(globalThis as any).SECRETS = { RAZORPAY_KEY_ID: 'rzp_test_KEY', RAZORPAY_KEY_SECRET: KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: HOOK_SECRET, RAZORPAY_TEST_BUYERS: ' Alice@Example.com , carol@example.com' }
 const sign = (secret: string, msg: string) => createHmac('sha256', secret).update(msg).digest('hex')
 
 // ---- fake Razorpay ----
-const rz = { orders: new Map<string, any>(), payments: new Map<string, any>(), calls: [] as string[] }
+const rz = { orders: new Map<string, any>(), payments: new Map<string, any>(), plans: new Map<string, any>(), subs: new Map<string, any>(), calls: [] as string[] }
 let seq = 0
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -32,6 +33,16 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   rz.calls.push(`${init?.method ?? 'GET'} ${path}`)
   const body = init?.body ? JSON.parse(String(init.body)) : null
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status })
+  if (path.startsWith('/plans?')) return json({ items: [...rz.plans.values()] })
+  if (path === '/plans' && body) { const pl = { id: `plan_${++seq}`, period: body.period, interval: body.interval, item: body.item }; rz.plans.set(pl.id, pl); return json(pl) }
+  if (path === '/subscriptions' && body) {
+    const sub = { id: `sub_${++seq}`, plan_id: body.plan_id, status: 'created', notes: body.notes, current_start: null, current_end: null }
+    rz.subs.set(sub.id, sub); return json(sub)
+  }
+  let s = path.match(/^\/subscriptions\/([^/]+)\/cancel$/)
+  if (s) { const sub = rz.subs.get(s[1]); sub.status = 'cancelled'; return json(sub) }
+  s = path.match(/^\/subscriptions\/([^/]+)$/)
+  if (s) return rz.subs.has(s[1]) ? json(rz.subs.get(s[1])) : json({ error: { description: 'not found' } }, 400)
   if (path === '/orders' && body) {
     const o = { id: `order_${++seq}`, amount: body.amount, currency: body.currency, status: 'created', notes: body.notes }
     rz.orders.set(o.id, o); return json(o)
@@ -74,9 +85,10 @@ Deno.test('order: first-time buyer gets 5% off, price set on the server', async 
   assertEquals(rz.orders.get(r.order_id).notes.product, 'web.song')
 })
 
-Deno.test('order: plans and unknown products are refused', async () => {
+Deno.test('order: unknown products are refused (including built-in names)', async () => {
   reset(); state.user = ALICE
-  assertEquals((await order(post({ product: 'monthly' }))).status, 400)
+  assertEquals((await order(post({ product: 'free' }))).status, 400)
+  assertEquals((await order(post({ product: 'constructor' }))).status, 400)
 })
 
 Deno.test('paid: good signature saves one song (capturing it), and credits show it', async () => {
@@ -206,4 +218,88 @@ Deno.test('test keys: only listed testers can pay; live keys let anyone', async 
   const live = await order(post({ product: 'song' }))
   assert(live.status !== 503, 'live keys should not gate')
   Object.assign(S, before)
+})
+
+// --- Plans (Razorpay subscriptions) ---
+const DAY = 86400
+const charge = (subId: string, amount: number, start: number, months = 1) => {
+  const sub = rz.subs.get(subId)
+  sub.status = 'active'; sub.current_start = start; sub.current_end = start + months * 30 * DAY
+  const p = { id: `pay_${++seq}`, order_id: `order_inv_${seq}`, invoice_id: `inv_${seq}`, amount, currency: 'USD', status: 'captured', created_at: start }
+  rz.payments.set(p.id, p); return p
+}
+const now = Math.floor(Date.now() / 1000)
+
+Deno.test('plan: subscription made at the server price, for this buyer; second plan refused', async () => {
+  reset(); state.user = ALICE
+  const r = await (await order(post({ product: 'monthly', amount: 1 }))).json()
+  assert(r.subscription_id?.startsWith('sub_'), JSON.stringify(r))
+  assertEquals(r.amount, 3900)
+  const sub = rz.subs.get(r.subscription_id)
+  assertEquals(sub.notes, { buyer: 'alice@example.com', product: 'web.monthly' })
+  assertEquals([...rz.plans.values()].find((p) => p.id === sub.plan_id).item.amount, 3900)
+  // Plans for each kind are made once, then reused.
+  await order(post({ product: 'monthly' }))
+  assertEquals([...rz.plans.values()].filter((p) => p.period === 'monthly').length, 1)
+})
+
+Deno.test('plan: first charge via checkout gives 3 songs; signature and buyer are checked', async () => {
+  reset(); state.user = ALICE
+  const r = await (await order(post({ product: 'monthly' }))).json()
+  const p = charge(r.subscription_id, 3900, now - DAY)
+  // Wrong signature (order-style order) refused
+  let res = await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${r.subscription_id}|${p.id}`) }))
+  assertEquals(res.status, 400)
+  state.user = BOB
+  res = await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${p.id}|${r.subscription_id}`) }))
+  assertEquals(res.status, 403)
+  state.user = ALICE
+  res = await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${p.id}|${r.subscription_id}`) }))
+  const body = await res.json()
+  assertEquals(res.status, 200, JSON.stringify(body))
+  assertEquals(body.plan.id, 'monthly')
+  assertEquals(body.plan.source, 'razorpay')
+  assertEquals(body.plan_songs_left, 3)
+  const row = db.Purchase.rows[0]
+  assertEquals([row.kind, row.source, row.original_transaction_id, row.amount], ['monthly', 'razorpay', r.subscription_id, 3900])
+  // Already has a plan: no second one.
+  assertEquals((await order(post({ product: 'yearly' }))).status, 409)
+})
+
+Deno.test('plan: renewals arrive by webhook; underpaid charges are not counted; checkout + webhook count once', async () => {
+  reset(); state.user = ALICE
+  const r = await (await order(post({ product: 'monthly' }))).json()
+  const p1 = charge(r.subscription_id, 3900, now - 40 * DAY)
+  await paid(post({ subscription_id: r.subscription_id, payment_id: p1.id, signature: sign(KEY_SECRET, `${p1.id}|${r.subscription_id}`) }))
+  await hook('subscription.charged', { subscription: { entity: { id: r.subscription_id } }, payment: { entity: { id: p1.id, invoice_id: p1.invoice_id } } })
+  assertEquals(db.Purchase.rows.length, 1)
+  // payment.captured for a plan payment is left to subscription.charged
+  await hook('payment.captured', { payment: { entity: { id: p1.id, invoice_id: p1.invoice_id } } })
+  assertEquals(db.Purchase.rows.length, 1)
+  const p2 = charge(r.subscription_id, 3900, now - 10 * DAY)
+  await hook('subscription.charged', { subscription: { entity: { id: r.subscription_id } }, payment: { entity: { id: p2.id, invoice_id: p2.invoice_id } } })
+  assertEquals(db.Purchase.rows.length, 2)
+  const credits = await (await startCredits(post({}))).json()
+  assertEquals(credits.plan.id, 'monthly')
+  assertEquals(credits.plan_songs_left, 3)
+  const p3 = charge(r.subscription_id, 100, now)
+  await hook('subscription.charged', { subscription: { entity: { id: r.subscription_id } }, payment: { entity: { id: p3.id } } })
+  assertEquals(db.Purchase.rows.length, 2)
+})
+
+Deno.test('plan: cancel keeps the paid period, only for the owner; refund stops it counting', async () => {
+  reset(); state.user = ALICE
+  const r = await (await order(post({ product: 'yearly' }))).json()
+  const p = charge(r.subscription_id, 19900, now - DAY, 12)
+  await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${p.id}|${r.subscription_id}`) }))
+  state.user = BOB
+  assertEquals((await cancel(post({}))).status, 404)
+  state.user = ALICE
+  const c = await (await cancel(post({}))).json()
+  assertEquals(rz.subs.get(r.subscription_id).status, 'cancelled')
+  assertEquals([c.plan.id, c.plan.cancelled, c.plan_songs_left], ['yearly', true, 3])
+  rz.payments.get(p.id).status = 'refunded'; rz.payments.get(p.id).refund_status = 'full'
+  await hook('refund.processed', { refund: { entity: { payment_id: p.id } } })
+  const after = await (await startCredits(post({}))).json()
+  assertEquals(after.plan, null)
 })

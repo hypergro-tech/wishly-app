@@ -29,6 +29,7 @@ import getCredits from '../base44/functions/getCredits/entry.ts'
 import getGift from '../base44/functions/getGift/entry.ts'
 import makeSong from '../base44/functions/makeSong/entry.ts'
 import previewLyrics from '../base44/functions/previewLyrics/entry.ts'
+import razorpayCancel from '../base44/functions/razorpayCancel/entry.ts'
 import razorpayOrder from '../base44/functions/razorpayOrder/entry.ts'
 import razorpayPaid from '../base44/functions/razorpayPaid/entry.ts'
 import razorpayWebhook from '../base44/functions/razorpayWebhook/entry.ts'
@@ -40,7 +41,7 @@ import suggestSpelling from '../base44/functions/suggestSpelling/entry.ts'
 type Handler = (req: Request) => Promise<Response>
 const FUNCTIONS: Record<string, Handler> = {
   appleNotify, approveSong, deleteAccount, getCredits, getGift, makeSong, previewLyrics,
-  razorpayOrder, razorpayPaid, razorpayWebhook, recordPurchase, saveDevice, startSong, suggestSpelling,
+  razorpayCancel, razorpayOrder, razorpayPaid, razorpayWebhook, recordPurchase, saveDevice, startSong, suggestSpelling,
 }
 // Webhooks are signed by Apple or Razorpay and can be larger.
 const WEBHOOKS = new Set(['appleNotify', 'razorpayWebhook'])
@@ -54,7 +55,7 @@ const MAX_ORDERS = 200
 const BASE44_GIFT = Deno.env.get('WISHLY_BASE44_GIFT') ?? ''
 
 // The website's own addresses (and the local web preview) may call from a browser.
-const ORIGINS = new Set(['https://trywishly.co', 'https://www.trywishly.co', 'https://trywishly.web.app', 'https://trywishly.firebaseapp.com', ...(Deno.env.get('WISHLY_DEV_ORIGINS') ?? '').split(',').filter(Boolean)])
+const ORIGINS = new Set(['https://app.trywishly.co', 'https://trywishly-app.web.app', 'https://trywishly-app.firebaseapp.com', 'https://trywishly.co', 'https://www.trywishly.co', 'https://trywishly.web.app', 'https://trywishly.firebaseapp.com', ...(Deno.env.get('WISHLY_DEV_ORIGINS') ?? '').split(',').filter(Boolean)])
 
 const schemas = await loadSchemas()
 useSchemas(schemas)

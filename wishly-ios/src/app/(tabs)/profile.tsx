@@ -14,10 +14,13 @@ import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
 import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
+import { useInstall } from '@/lib/pwa'
 import { useWallet } from '@/lib/wallet'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 export default function Profile() {
+  const page = usePageStyle('form') // a centered column on a computer
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(12)
@@ -32,12 +35,33 @@ export default function Profile() {
   // The website: no App Store to restore from, and no phone notifications or
   // reminders (they're the iPhone's), so those rows stay in the app only.
   const web = wallet.web
+  // The website: add Wishly to the home screen (lib/pwa).
+  const installer = useInstall()
   const refill = wallet.refillsOn?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
   const restore = async () => {
     const found = await wallet.restore().catch(() => false)
     Alert.alert(found ? 'Purchases restored' : 'Nothing to restore', found ? 'Your plan and songs are back.' : 'We couldn’t find a Wishly plan or song bought with this Apple Account.')
   }
+
+  const planEnds = wallet.planEnds?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const cancelPlan = () =>
+    Alert.alert(
+      'Cancel your plan?',
+      `It won’t renew. You keep your plan and its songs until ${planEnds}.`,
+      [
+        { text: 'Keep my plan', style: 'cancel' },
+        {
+          text: 'Cancel plan',
+          style: 'destructive',
+          onPress: () =>
+            wallet.cancelPlan().then(
+              () => Alert.alert('Plan cancelled', `Your plan stays active until ${planEnds}.`),
+              () => Alert.alert('Couldn’t cancel your plan', 'Check your connection and try again, or write to hello@trywishly.co.'),
+            ),
+        },
+      ],
+    )
 
   const logOut = () =>
     Alert.alert('Log out of Wishly?', 'Your songs stay saved to your account.', [
@@ -67,7 +91,7 @@ export default function Profile() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
       >
         <Title size={34}>Profile</Title>
@@ -96,11 +120,15 @@ export default function Profile() {
         <Section title="Your plan">
           <Row
             label={plan ? `${plan.name} plan` : 'No plan'}
-            detail={plan ? `${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}` : web ? 'Buy a song' : 'See plans'}
+            detail={plan ? `${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}` : 'See plans'}
             onPress={() => router.push('/plans')}
           />
           {wallet.singles > 0 && <Row label="Single songs" detail={`${wallet.singles} to use`} onPress={() => router.push('/plans')} />}
-          {plan && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
+          {plan && wallet.planSource === 'apple' && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
+          {/* A website plan (Razorpay): cancelled here, at the end of the period paid for. */}
+          {plan && wallet.planSource === 'razorpay' && (wallet.planCancelled
+            ? <Row label="Plan cancelled" detail={`ends ${planEnds}`} onPress={() => router.push('/plans')} />
+            : <Row label="Cancel plan" detail={`renews ${planEnds}`} onPress={cancelPlan} />)}
           {!web && <Row label="Restore purchases" onPress={restore} />}
           {wallet.isTest && (wallet.plan || wallet.singles > 0) ? <Row label="Clear test purchases" onPress={() => wallet.resetTest()} /> : null}
         </Section>
@@ -108,6 +136,10 @@ export default function Profile() {
         <Section title="Your songs">
           <Row label="My songs" onPress={() => router.navigate('/songs')} />
           <Row label="Start a new song" onPress={() => router.navigate('/create')} />
+          {installer.kind === 'prompt' && <Row label="Install Wishly" detail="Add to home screen" onPress={() => { installer.install().catch(() => {}) }} />}
+          {installer.kind === 'ios' && (
+            <Row label="Add Wishly to your Home Screen" onPress={() => Alert.alert('Add Wishly to your Home Screen', 'In Safari, tap the Share button, then “Add to Home Screen”. Wishly then opens like an app.')} />
+          )}
         </Section>
 
         {!web && <Section title="Settings">

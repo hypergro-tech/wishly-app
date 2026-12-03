@@ -21,6 +21,12 @@ import { PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { colors, radius, type, shade } from '@/theme'
 
 type Mode = 'choose' | 'email' | 'code'
+
+// On Wishly's own backend, Apple and Google show only once each is set up in
+// the sign-in tenant (EXPO_PUBLIC_AUTH_PROVIDERS, e.g. "google,apple"). Base44
+// and the demo offer both, as before.
+const PROVIDERS = (process.env.EXPO_PUBLIC_AUTH_PROVIDERS ?? '').split(',').map((s: string) => s.trim())
+const offers = (p: Provider) => !isGcp || PROVIDERS.includes(p)
 const STEPS: Mode[] = ['choose', 'email', 'code']
 
 const ERROR = 'Something went wrong. Try again in a moment.'
@@ -143,8 +149,8 @@ export default function SignIn() {
 
             <View style={{ marginTop: 22, gap: 10 }}>
               {/* Apple's own button artwork can replace this in a native build. */}
-              <ProviderButton label="Continue with Apple" busy={busy === 'apple'} onPress={() => withProvider('apple')} solid icon={<AppleIcon color="#FFFFFF" />} />
-              <ProviderButton
+              {offers('apple') && <ProviderButton label="Continue with Apple" busy={busy === 'apple'} onPress={() => withProvider('apple')} solid icon={<AppleIcon color="#FFFFFF" />} />}
+              {offers('google') && <ProviderButton
                 label="Continue with Google"
                 busy={busy === 'google'}
                 onPress={() => withProvider('google')}
@@ -153,7 +159,7 @@ export default function SignIn() {
                     <Text style={[type.bold, { fontSize: 14, color: colors.bg }]}>G</Text>
                   </View>
                 }
-              />
+              />}
               <ProviderButton label="Continue with email" onPress={() => { setError(null); go('email') }} icon={<EmailIcon size={20} />} />
             </View>
 

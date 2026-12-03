@@ -21,6 +21,8 @@ type Purchase = {
   purchased_at: string
   expires_at?: string | null
   revoked?: boolean
+  source?: 'apple' | 'razorpay'
+  cancelled?: boolean
   used_by_order?: string | null
 }
 
@@ -70,6 +72,10 @@ export async function creditsOf(admin: Admin, buyer: string) {
           since: plan.purchased_at,
           renews_on: plan.expires_at,
           refills_on: addMonths(plan.purchased_at, monthsSince(plan.purchased_at) + 1),
+          // Where it's managed: Apple (iPhone) or Razorpay (website).
+          source: plan.source ?? 'apple',
+          // A website plan that won't renew (still runs to renews_on).
+          cancelled: Boolean(plan.cancelled),
         }
       : null,
     plan_songs_left: planSongsLeft,

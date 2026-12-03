@@ -24,6 +24,7 @@ import { forWhom, orderCover, songTitle } from '@/lib/songs'
 import { useWallet } from '@/lib/wallet'
 import { OfferCard } from '@/components/Offer'
 import { colors, tint, type, shade } from '@/theme'
+import { usePageStyle, useDesktop } from '@/lib/layout'
 
 // Examples without a photo are listed under the occasion tiles.
 const MORE_EXAMPLES = EXAMPLES.filter((e) => !e.photo)
@@ -47,6 +48,9 @@ export default function Home() {
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(56)
+  // A computer: a wider page, side-by-side cards, grids instead of rows.
+  const desktop = useDesktop()
+  const page = usePageStyle('wide')
   const { user } = useSession()
   const { draft, set } = useDraft()
   const player = usePlayer()
@@ -93,12 +97,13 @@ export default function Home() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 8, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* The sidebar has the logo and Sign in on a computer. */}
+        {!desktop && <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Logo size={25} />
           {user ? (
             <Squish ph-label="Your profile"
@@ -120,7 +125,7 @@ export default function Home() {
               <Text style={[type.bold, { fontSize: 14, color: colors.text }]}>Sign in</Text>
             </Squish>
           )}
-        </View>
+        </View>}
 
         {/* The first-time offer (components/Offer), while it's theirs to use. */}
         <OfferCard style={{ marginHorizontal: 16 }} />
@@ -130,7 +135,8 @@ export default function Home() {
         </Title>
 
         {firstVisit && (
-          <>
+          <View style={desktop ? { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } : undefined}>
+            <View style={desktop ? { flex: 1 } : undefined}>
             <View style={{ marginTop: 16, marginHorizontal: 16, padding: 18, borderRadius: 22, backgroundColor: colors.surface }}>
               <Eyebrow color={colors.coral}>Your first song</Eyebrow>
               {draft.recipient.name.trim() ? (
@@ -182,7 +188,9 @@ export default function Home() {
               )}
             </View>
 
-            <Text accessibilityRole="header" style={[type.bold, { marginTop: 30, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>How it works</Text>
+            </View>
+            <View style={desktop ? { flex: 1 } : undefined}>
+            <Text accessibilityRole="header" style={[type.bold, { marginTop: desktop ? 16 : 30, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>How it works</Text>
             <View style={{ marginTop: 12, marginHorizontal: 16, gap: 8 }}>
               {STEPS.map((step, i) => (
                 <View key={step.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface }}>
@@ -199,7 +207,8 @@ export default function Home() {
             <Body muted size={13} style={{ marginTop: 12, marginHorizontal: 20 }}>
               From {wallet.price('song').label} a song · one correction round included
             </Body>
-          </>
+            </View>
+          </View>
         )}
 
         {ready && (
@@ -242,6 +251,11 @@ export default function Home() {
         ))}
 
         <Text accessibilityRole="header" style={[type.bold, { marginTop: 30, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>Hear a Wishly song</Text>
+        {desktop ? (
+          <View style={{ paddingHorizontal: 20, paddingTop: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+            {EXAMPLES.filter((e) => e.photo).map((e) => <ExampleCard key={e.id} example={e} size={190} />)}
+          </View>
+        ) : (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -251,6 +265,7 @@ export default function Home() {
         >
           {EXAMPLES.filter((e) => e.photo).map((e) => <ExampleCard key={e.id} example={e} />)}
         </ScrollView>
+        )}
 
         <Text accessibilityRole="header" style={[type.bold, { marginTop: 32, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>Start a song for…</Text>
         <View style={{ marginTop: 14, marginHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -260,7 +275,7 @@ export default function Home() {
               accessibilityRole="button"
               to={0.95}
               onPress={() => { tap(); startFor(o) }}
-              style={{ width: '48%', flexGrow: 1, minHeight: 168, padding: 14, borderRadius: 18, backgroundColor: occasionColour(o) }}
+              style={{ width: desktop ? '31%' : '48%', flexGrow: 1, minHeight: 168, padding: 14, borderRadius: 18, backgroundColor: occasionColour(o) }}
             >
               {occasionPicture(o) ? <Image source={occasionPicture(o)} style={{ width: 72, height: 72, marginLeft: -4, marginTop: -4 }} contentFit="contain" accessibilityIgnoresInvertColors /> : null}
               <Text style={[type.bold, { marginTop: 6, fontSize: 20, color: colors.ink }]}>{o.replace("'", '’')}</Text>
@@ -300,7 +315,7 @@ export default function Home() {
 }
 
 // Tapping a cover plays it and grows it into the full player.
-function ExampleCard({ example: e }: { example: Example }) {
+function ExampleCard({ example: e, size = 156 }: { example: Example; size?: number }) {
   const player = usePlayer()
   const cover = useRef<ComponentRef<typeof View>>(null)
   return (
@@ -308,9 +323,9 @@ function ExampleCard({ example: e }: { example: Example }) {
       accessibilityRole="button"
       accessibilityLabel={`Play ${e.title}`}
       onPress={() => { tap(); player.play(exampleTrack(e)); openPlayer(cover.current) }}
-      style={{ width: 156 }}
+      style={{ width: size }}
     >
-      <View ref={cover}><Cover spec={exampleTrack(e).cover} size={156} /></View>
+      <View ref={cover}><Cover spec={exampleTrack(e).cover} size={size} /></View>
       <Text numberOfLines={1} style={[type.bold, { fontSize: 15, color: colors.text, marginTop: 10 }]}>{e.title}</Text>
       <Text numberOfLines={1} style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{e.tags.slice(0, 2).join(' · ')}</Text>
     </Squish>

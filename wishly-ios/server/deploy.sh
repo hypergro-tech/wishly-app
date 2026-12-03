@@ -14,7 +14,7 @@ SERVICE=wishly-api
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/wishly/api:$(date +%Y%m%d-%H%M%S)"
 
 SECRETS=""
-for S in GEMINI_API_KEY RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET RAZORPAY_TEST_BUYERS; do
+for S in GEMINI_API_KEY RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET RAZORPAY_TEST_BUYERS SMTP_USER SMTP_PASS; do
   if gcloud secrets versions list "$S" --project "$PROJECT" --filter=state=ENABLED --limit=1 --format="value(name)" 2>/dev/null | grep -q .; then
     SECRETS="$SECRETS${SECRETS:+,}$S=$S:latest"
   else

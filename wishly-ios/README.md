@@ -244,10 +244,11 @@ storage.
 | Song jobs | Cloud Tasks queue `wishly-songs` calls `/api/tasks/makeSong` (signed as the service account) |
 | Sign-in | Firebase Authentication (Identity Platform) tenant `wishly-fe3oi`: Wishly's own users, separate from other apps in the project. Email accounts confirm by link; min 8-character passwords |
 | Secrets | Secret Manager: `GEMINI_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_TEST_BUYERS` |
-| Website | Firebase Hosting site `trywishly` (`https://trywishly.web.app`; trywishly.co once its DNS points there) |
+| Websites | Firebase Hosting: site `trywishly-app` = the web app at **app.trywishly.co** (`https://trywishly-app.web.app`); site `trywishly` = homepage, blog, policies and gift page at **trywishly.co** (`https://trywishly.web.app`) |
 
-- **Deploy the API:** `sh server/deploy.sh` (Cloud Build, then Cloud Run). **The site:**
-  `sh scripts/build-web.sh && node scripts/deploy-site.mjs`. **Firestore rules:** `sh server/firestore-rules.sh`.
+- **Deploy the API:** `sh server/deploy.sh` (Cloud Build, then Cloud Run). **The websites:**
+  `sh scripts/build-web.sh && node scripts/deploy-site.mjs all` (or `app` / `landing`). Merging to
+  main does this automatically (`.github/workflows/deploy-website.yml`) once GitHub Actions runs. **Firestore rules:** `sh server/firestore-rules.sh`.
   All use your `gcloud` login.
 - **Add a secret value:** `printf '%s' "$VALUE" | gcloud secrets versions add NAME --data-file=- --project hypergro-deployment-vibes`, then redeploy the API.
 - **Run the API locally** against the real project: `GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) deno task --config server/deno.json dev` (port 8080); type-check with `deno task --config server/deno.json check`.
@@ -259,27 +260,36 @@ storage.
 - **The app** picks the backend with `EXPO_PUBLIC_BACKEND=gcp` (`src/api/gcpClient.ts`;
   `src/api/session.tsx` signs in with Firebase). Without it, Base44 or the on-device demo as before.
 
-### The website
+### The web app (app.trywishly.co)
 
-- **Build:** `sh scripts/build-web.sh` writes `site/app/` (git-ignored). Only this build sets the
-  `/app` base path (`WISHLY_WEB_BASE` in `app.config.ts`), so iPhone builds and updates are unaffected.
-- **Addresses:** Firebase Hosting sends `/api/*` to the API, `/app/*` to the app's page, and
-  everything else to `site/index.html` (homepage, `/gift/<token>`, old addresses). Gift links
-  from the iPhone app (still on Base44) are looked up on Base44 when this database doesn't know them.
-- **On a computer** the app shows in a phone-width column (`public/index.html`, `src/lib/frame.ts`).
+- **Build:** `sh scripts/build-web.sh` writes `dist-app/` (git-ignored), the app at the root of
+  its own site. trywishly.co/app redirects there. Gift links open on trywishly.co (`/gift/<token>`);
+  links from the iPhone app (still on Base44) are looked up on Base44 when this database doesn't
+  know them.
+- **On a computer** (900px and wider) it has a desktop layout: sidebar, wide pages, dialogs
+  instead of bottom sheets (`src/lib/layout.ts`, `src/components/desktop.tsx`). Phones keep the
+  iPhone app's layout.
+- **Installable** from the browser or to a phone's home screen (`public/manifest.webmanifest`,
+  `src/lib/pwa.ts`, Profile → Install Wishly).
+- **Sign-in:** email with a confirmation link; Google and Apple once set up
+  (`python3 -I server/setup-sign-in.py <secrets file>`, then build with
+  `WISHLY_AUTH_PROVIDERS=google,apple`).
+- **"Your song is ready" email** for songs made on the web (`base44/shared/email.ts`), once
+  `SMTP_USER` and `SMTP_PASS` (a Zoho app password for hello@trywishly.co) are in Secret Manager.
 - **Web differences:** alerts use the browser's dialogs (`src/lib/webAlert.ts`; React Native's do
   nothing on the web); no notifications, reminders or Restore purchases; "More" sharing only
   where the browser has a share sheet.
-- **Payments: Razorpay**, one song at a time in US dollars ($29, first song 5% off as in
-  `shared/offer.ts`). Plans stay in the iPhone app. `razorpayOrder` makes the order at the
+- **Payments: Razorpay**, in US dollars: one song ($29, first song 5% off as in
+  `shared/offer.ts`), or the Monthly ($39) and Yearly ($199) plans as Razorpay subscriptions,
+  cancelled from Profile (`razorpayCancel`) at the end of the paid period. `razorpayOrder` makes the order at the
   backend's price, Razorpay's checkout takes the card, `razorpayPaid` checks the signature and
   asks Razorpay for the payment, and `razorpayWebhook` hears payments, refunds and disputes
   directly. All save to the `Purchase` entity (`source: 'razorpay'`), like Apple's. Before
   paying, the buyer ticks that the song is made straight away (needed for the no-refund policy
   in the UK/EU; see `site/refund.html`). While on test keys only `RAZORPAY_TEST_BUYERS` can pay.
-  Razorpay webhook (test and live mode each): `https://trywishly.web.app/api/fn/razorpayWebhook`
-  (trywishly.co once moved), events `payment.captured`, `order.paid`, `refund.processed`,
-  `payment.dispute.lost`.
+  Razorpay webhook (test and live mode each): `https://trywishly.web.app/api/fn/razorpayWebhook`,
+  events `payment.captured`, `order.paid`, `refund.processed`, `payment.dispute.lost`,
+  `subscription.charged`, `subscription.cancelled`, `subscription.completed`.
 - **Tests:** `deno test -A --no-check --config scripts/payment-tests/deno.json scripts/payment-tests/pay_test.ts`
   runs the payment functions against a fake Razorpay and an in-memory store.
 

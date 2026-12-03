@@ -14,6 +14,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <meta name="theme-color" content="#FFF5EB" />
     <meta name="robots" content="noindex" />
+    <!-- Installable: add to the home screen (iPhone, Android) or install from the browser (computers). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Wishly" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>%WEB_TITLE%</title>
     <script>
       (function () {
@@ -47,9 +54,11 @@
         height: 100%;
         flex: 1;
       }
-      /* On a computer: the app in a phone-width column (src/lib/frame.ts has the
-         same width). The transform keeps anything pinned to the screen inside it. */
-      @media (min-width: 600px) {
+      /* A tablet-width window: the phone design in a phone-width column
+         (src/lib/frame.ts has the same width). The transform keeps anything
+         pinned to the screen inside it. From 900px wide the app has its own
+         desktop layout (src/lib/layout.ts, src/components/desktop.tsx). */
+      @media (min-width: 600px) and (max-width: 899px) {
         html,
         body {
           background: #f4e6d6;
@@ -61,6 +70,24 @@
           transform: translateZ(0);
           background: #fff5eb;
           box-shadow: 0 0 0 1px rgba(20, 52, 56, 0.06), 0 24px 80px rgba(20, 52, 56, 0.14);
+        }
+      }
+      /* Desktop: pointers and keyboards. */
+      @media (min-width: 900px) {
+        [role='button'], [role='link'], [role='tab'], [role='checkbox'], [role='radio'] {
+          cursor: pointer;
+          transition: filter 120ms ease-out;
+        }
+        [role='button']:hover, [role='tab']:hover, [role='radio']:hover, [role='checkbox']:hover {
+          filter: brightness(0.97);
+        }
+        [role='button']:focus-visible, [role='link']:focus-visible, [role='tab']:focus-visible,
+        [role='checkbox']:focus-visible, [role='radio']:focus-visible, input:focus-visible, textarea:focus-visible {
+          outline: 2px solid #ff6b7a;
+          outline-offset: 2px;
+        }
+        input, textarea {
+          outline-color: #ff6b7a;
         }
       }
     </style>

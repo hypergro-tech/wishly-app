@@ -1,6 +1,7 @@
-# Publishes trywishly.co (Firebase Hosting site `trywishly`) whenever main
-# changes the website or the app, e.g. when the blog agent's approved article
-# is merged. Signs in to Google Cloud without a stored key (Workload Identity
+# Publishes Wishly's websites whenever main changes them: trywishly.co
+# (Firebase Hosting site `trywishly`: homepage, blog, policies, gift page) and
+# app.trywishly.co (site `trywishly-app`: the web app). So an approved blog
+# article goes live when it's merged. Signs in to Google Cloud without a stored key (Workload Identity
 # Federation): Google only trusts runs from main of hypergro-tech/wishly-app,
 # and the account can only publish the website (not the API or the database).
 name: Deploy website
@@ -57,8 +58,11 @@ jobs:
       - name: Build the web app
         env:
           WISHLY_GIFT_BASE_URL: ${{ vars.WISHLY_GIFT_BASE_URL || 'https://trywishly.co' }}
+          WISHLY_AUTH_PROVIDERS: ${{ vars.WISHLY_AUTH_PROVIDERS }}
           WISHLY_POSTHOG_KEY: ${{ vars.WISHLY_POSTHOG_KEY }}
         run: sh scripts/build-web.sh
 
-      - name: Publish
-        run: node scripts/deploy-site.mjs
+      - name: Publish the app and trywishly.co
+        env:
+          WISHLY_APP_URL: ${{ vars.WISHLY_APP_URL || 'https://app.trywishly.co' }}
+        run: node scripts/deploy-site.mjs all

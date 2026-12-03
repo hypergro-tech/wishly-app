@@ -23,6 +23,7 @@ import { forWhom, orderCover, orderTrack, pronoun, songTitle } from '@/lib/songs
 import { saveSong } from '@/lib/saveSong'
 import { quoted } from '@/lib/text'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 export default function SongScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -138,6 +139,7 @@ function HeldUp({ order, held }: { order: Order; held: 'retry' | 'person' }) {
 }
 
 function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const correcting = order.status === 'correction_requested'
   const held = songHeldUp(order)
   const cover = orderCover(order)
@@ -148,7 +150,7 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
     ['Ready', 'next'],
   ]
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
       {/* The song's own artwork from the start, the same one it keeps when
           it's ready and on the gift page. The title isn't written yet, so
           the cover carries their name. */}
@@ -204,6 +206,7 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
 }
 
 function Check({ order }: { order: Order }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const player = usePlayer()
   const track = orderTrack(order)!
   const now = useTrack(track.key)
@@ -233,7 +236,7 @@ function Check({ order }: { order: Order }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 32 }, page]}>
         <Header order={order} size={240} celebrate={celebrate} />
 
         <View style={{ marginTop: 18, marginHorizontal: 12 }}>
@@ -321,6 +324,7 @@ function SaveSong({ order, button }: { order: Order; button?: boolean }) {
 }
 
 function Give({ order }: { order: Order }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const link = giftUrl(order)
   const name = forWhom(order)
   const her = pronoun(order, 'her')
@@ -362,7 +366,7 @@ function Give({ order }: { order: Order }) {
   const ribbon = sent ? <Ribbon width={320} draw /> : opened ? <Ribbon width={320} /> : null
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
       <Header order={order} size={220} badge={<Chip label={opened ? 'Given' : 'Ready to give'} bg={colors.mint} />} ribbon={ribbon} />
 
       <Card style={{ marginTop: 22 }}>

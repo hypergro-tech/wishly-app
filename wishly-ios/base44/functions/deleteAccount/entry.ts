@@ -7,6 +7,8 @@
 
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57'
 
+import { api, buyersSubscription, type RazorpaySubscription } from '../../shared/razorpay.ts'
+
 export default async function (req: Request) {
   try {
     const base44 = createClientFromRequest(req)
@@ -14,6 +16,13 @@ export default async function (req: Request) {
     if (!user) return Response.json({ error: 'Sign in first' }, { status: 401 })
 
     const admin = base44.asServiceRole
+    // A website plan must not keep charging an account that's gone: stop its
+    // renewals first (Apple plans are cancelled in the iPhone's Settings).
+    const sub = await buyersSubscription(admin, user.email).catch(() => null)
+    if (sub) {
+      const s = await api<RazorpaySubscription>(`/subscriptions/${encodeURIComponent(sub)}`)
+      if (!['cancelled', 'completed', 'expired'].includes(s.status)) await api(`/subscriptions/${encodeURIComponent(sub)}/cancel`, { cancel_at_cycle_end: 0 })
+    }
     const orders = await admin.entities.Order.filter({ created_by: user.email })
     for (const order of orders) await admin.entities.Order.delete(order.id)
     await admin.entities.User.delete(user.id)

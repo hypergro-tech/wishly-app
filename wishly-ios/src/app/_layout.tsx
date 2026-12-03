@@ -2,6 +2,8 @@
 import 'react-native-get-random-values'
 // The website: alerts as browser dialogs (React Native's do nothing there).
 import '@/lib/webAlert'
+// The website: catch the browser's install prompt early (offered from Profile).
+import '@/lib/pwa'
 
 import { setAudioModeAsync } from 'expo-audio'
 import { Stack, router } from 'expo-router'
@@ -11,6 +13,8 @@ import { useEffect } from 'react'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 import { SessionProvider, useSession } from '@/api/session'
+import { DesktopScreen } from '@/components/desktop'
+import { useDesktop } from '@/lib/layout'
 import { AnalyticsProvider } from '@/lib/analytics'
 import { DraftProvider } from '@/lib/draft'
 import { listOrders } from '@/api/orders'
@@ -32,6 +36,15 @@ const sheet = {
   sheetGrabberVisible: true,
   sheetCornerRadius: 28,
   contentStyle: { backgroundColor: colors.surface },
+} as const
+
+// On a computer (lib/layout.ts) the sheets open as centered dialogs over the
+// page (components/desktop.tsx draws the card and the backdrop).
+const dialog = {
+  presentation: 'transparentModal',
+  headerShown: false,
+  animation: 'fade',
+  contentStyle: { backgroundColor: 'transparent' },
 } as const
 
 export default function RootLayout() {
@@ -81,12 +94,18 @@ function RootStack() {
     if (ready && typeof url === 'string') router.push(url as never)
   }, [opened, ready])
 
+  const desktop = useDesktop()
+  // A sheet on a phone, a dialog on a computer.
+  const pop = (phone: object) => (desktop ? dialog : { ...sheet, ...phone })
+
   if (!ready) return null
 
   return (
     <>
       <StatusBar style="dark" />
       <Stack
+        // On a computer: the sidebar around pages, dialogs for sheets.
+        screenLayout={desktop ? (props) => <DesktopScreen {...(props as unknown as Parameters<typeof DesktopScreen>[0])} /> : undefined}
         screenOptions={{
           headerTintColor: colors.text,
           headerStyle: { backgroundColor: colors.bg },
@@ -97,17 +116,18 @@ function RootStack() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="review" options={{ title: 'Review' }} />
-        <Stack.Screen name="song/[id]" options={{ title: 'Your song' }} />
+        {/* On a computer their title and Back sit in the page's own top bar. */}
+        <Stack.Screen name="review" options={{ title: 'Review', headerShown: !desktop }} />
+        <Stack.Screen name="song/[id]" options={{ title: 'Your song', headerShown: !desktop }} />
         {/* The player draws its own rise, fall and swipe to close. */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'none', headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
-        <Stack.Screen name="fix/[id]" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
-        <Stack.Screen name="story/[key]" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
-        <Stack.Screen name="message/[id]" options={{ ...sheet, sheetAllowedDetents: [0.68, 0.92] }} />
+        <Stack.Screen name="fix/[id]" options={pop({ sheetAllowedDetents: [0.92] })} />
+        <Stack.Screen name="story/[key]" options={pop({ sheetAllowedDetents: [0.92] })} />
+        <Stack.Screen name="message/[id]" options={pop({ sheetAllowedDetents: [0.68, 0.92] })} />
         <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen name="sign-in" options={{ ...sheet, sheetAllowedDetents: [0.62, 0.95] }} />
-        <Stack.Screen name="plans" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
-        <Stack.Screen name="notify" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
+        <Stack.Screen name="sign-in" options={pop({ sheetAllowedDetents: [0.62, 0.95] })} />
+        <Stack.Screen name="plans" options={pop({ sheetAllowedDetents: [0.92] })} />
+        <Stack.Screen name="notify" options={pop({ sheetAllowedDetents: 'fitToContents' })} />
         <Stack.Screen name="gift/[token]" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="api/apps/auth/final-callback" options={{ headerShown: false, animation: 'none' }} />

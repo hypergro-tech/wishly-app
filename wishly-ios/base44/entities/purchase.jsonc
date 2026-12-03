@@ -13,7 +13,7 @@
     "transaction_id": { "type": "string" },
     // Apple's original transaction id, or Razorpay's order id (order_…).
     "original_transaction_id": { "type": "string" },
-    // An App Store product id, or web.song for the website.
+    // An App Store product id, or web.song / web.monthly / web.yearly for the website.
     "product_id": { "type": "string" },
     "kind": { "type": "string", "enum": ["song", "monthly", "yearly"] },
     // Apple: Sandbox for TestFlight and test accounts, Production on the App
@@ -30,6 +30,8 @@
     // Plans only: when this month or year of the plan ends.
     "expires_at": { "type": ["string", "null"] },
     "revoked": { "type": "boolean", "default": false },
+    // Website plans: cancelled, so it won't renew (it runs to expires_at).
+    "cancelled": { "type": "boolean", "default": false },
     // One song: the order it paid for, once used.
     "used_by_order": { "type": ["string", "null"] }
   },

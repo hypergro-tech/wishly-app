@@ -29,6 +29,7 @@
     "base44/shared/appStore.ts",
     "base44/shared/credits.ts",
     "base44/shared/razorpay.ts",
+    "base44/shared/email.ts",
     "scripts/song-tests",
     "scripts/payment-tests",
     "node_modules"

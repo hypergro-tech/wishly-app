@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, Vi
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PAGE, useDesktop } from '@/lib/layout'
 import { spring, usePop } from '@/lib/motion'
 import { colors, radius, type, shade } from '@/theme'
 import { CheckIcon, SpeakerIcon } from './icons'
@@ -299,7 +300,13 @@ export function Chip({ label, bg, fg = colors.ink }: { label: string; bg: string
 // Pinned action area at the bottom of a screen, above the home indicator.
 export function Footer({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
-  return <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>{children}</View>
+  // On a computer the buttons line up with the page's column.
+  const desktop = useDesktop()
+  return (
+    <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      {desktop ? <View style={{ width: '100%', maxWidth: PAGE.form - 32, alignSelf: 'center' }}>{children}</View> : children}
+    </View>
+  )
 }
 
 // The grabber and padding every bottom sheet shares.

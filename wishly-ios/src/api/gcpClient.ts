@@ -22,10 +22,10 @@ const CONFIG = {
   projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT ?? 'hypergro-deployment-vibes',
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID ?? '',
   // Sign-in pop-ups run on the site's own address when it's served by
-  // Firebase Hosting (trywishly.co, trywishly.web.app), so browsers that block
+  // Firebase Hosting (app.trywishly.co, trywishly-app.web.app), so browsers that block
   // third-party storage still finish signing in.
   authDomain:
-    Platform.OS === 'web' && typeof window !== 'undefined' && /(^|\.)trywishly\.(co|web\.app|firebaseapp\.com)$/.test(window.location.hostname)
+    Platform.OS === 'web' && typeof window !== 'undefined' && /(^|\.)(trywishly|trywishly-app)\.(co|web\.app|firebaseapp\.com)$/.test(window.location.hostname)
       ? window.location.host
       : `${process.env.EXPO_PUBLIC_FIREBASE_PROJECT ?? 'hypergro-deployment-vibes'}.firebaseapp.com`,
 }
