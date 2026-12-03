@@ -1,7 +1,7 @@
 // Tries to break the Wishly API (server/main.ts), against the real project:
 // real Firestore, real sign-in. Uses three test accounts in the Wishly tenant,
-// wishly-test-{a,b,c}@example.com (a and b confirmed, c not), all with the
-// password in WISHLY_TEST_PASSWORD. Creates test orders for account a.
+// wishly-test-{a,b,c}@example.com (a and b confirmed, c not; b never pays), all
+// with the password in WISHLY_TEST_PASSWORD (Secret Manager). Creates test orders.
 //   WISHLY_TEST_PASSWORD=... deno run -A server/api_test.ts            (live API)
 //   BASE=http://localhost:8080 WISHLY_TEST_PASSWORD=... deno run -A server/api_test.ts
 const BASE = Deno.env.get('BASE') ?? 'https://wishly-api-284578731712.us-central1.run.app'
@@ -94,7 +94,9 @@ r = await post('/api/fn/getCredits', undefined, {}); check('getCredits signed ou
 r = await post('/api/fn/getCredits', A, {}); check('getCredits signed in', r.status === 200 && r.body.required === true, r)
 r = await post('/api/fn/nope', A, {}); check('unknown function 404', r.status === 404, r)
 r = await post('/api/fn/constructor', A, {}); check('prototype names not callable', r.status === 404, r)
-r = await post('/api/fn/startSong', A, { order_id: order.id }); check('startSong without paying is refused', r.status >= 400 && r.status < 500, r)
+// Account b has never paid (account a has test purchases), so its order can't start.
+const unpaid = (await post('/api/entities/Order', B, brief)).body
+r = await post('/api/fn/startSong', B, { order_id: unpaid.id }); check('startSong without paying is refused', r.status >= 400 && r.status < 500, r)
 r = await post('/api/fn/startSong', B, { order_id: order.id }); check("startSong on someone else's order refused", r.status === 404 || r.status === 403, r)
 r = await post('/api/fn/makeSong', B, { order_id: order.id }); check("makeSong on someone else's order refused", r.status === 404, r)
 r = await post('/api/fn/approveSong', A, { order_id: order.id }); check('approve unsung song refused', r.status >= 400 && r.status < 500, r)
