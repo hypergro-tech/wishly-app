@@ -12,7 +12,7 @@ app you're working on.
 | Folder | What it is |
 | --- | --- |
 | `wishly-ios/` | **The product.** The iPhone app: Expo SDK 58, React Native 0.88, Expo Router, Reanimated 4, TypeScript. Start with `wishly-ios/README.md`. |
-| `wishly/` | The earlier web app (React, Vite, Tailwind), no longer what's live. The website, gift page and the web version of the app all come from `wishly-ios/` now: `wishly-ios/site/` (trywishly.co: homepage, blog, policies, `/gift/<token>`) and the same Expo app built for the web at trywishly.co/app, with Razorpay payments. See "The website" in `wishly-ios/README.md`. |
+| `wishly/` | The earlier web app (React, Vite, Tailwind), no longer what's live. The website, gift page and the web version of the app all come from `wishly-ios/` now: `wishly-ios/site/` (trywishly.co: homepage, blog, policies, `/gift/<token>`) and the same Expo app built for the web at app.trywishly.co (trywishly.co/app redirects there), with Razorpay payments. See "The website" in `wishly-ios/README.md`. |
 
 Both apps are built to share one Base44 backend through an `Order` entity
 (`wishly-ios/base44/entities/order.jsonc`). Since 29 Oct 2026 the iPhone app is connected to the
