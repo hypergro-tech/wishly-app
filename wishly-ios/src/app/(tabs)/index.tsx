@@ -24,7 +24,7 @@ import { forWhom, orderCover, songTitle } from '@/lib/songs'
 import { useWallet } from '@/lib/wallet'
 import { OfferCard } from '@/components/Offer'
 import { colors, tint, type, shade } from '@/theme'
-import { usePageStyle, useDesktop } from '@/lib/layout'
+import { usePageStyle, useDesktop, useWideContent } from '@/lib/layout'
 
 // Examples without a photo are listed under the occasion tiles.
 const MORE_EXAMPLES = EXAMPLES.filter((e) => !e.photo)
@@ -50,6 +50,8 @@ export default function Home() {
   const header = useScrollHeader(56)
   // A computer: a wider page, side-by-side cards, grids instead of rows.
   const desktop = useDesktop()
+  // Side by side only with room beside the sidebar (not an iPad held upright).
+  const wide = useWideContent()
   const page = usePageStyle('wide')
   const { user } = useSession()
   const { draft, set } = useDraft()
@@ -135,8 +137,8 @@ export default function Home() {
         </Title>
 
         {firstVisit && (
-          <View style={desktop ? { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } : undefined}>
-            <View style={desktop ? { flex: 1 } : undefined}>
+          <View style={wide ? { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } : undefined}>
+            <View style={wide ? { flex: 1 } : undefined}>
             <View style={{ marginTop: 16, marginHorizontal: 16, padding: 18, borderRadius: 22, backgroundColor: colors.surface }}>
               <Eyebrow color={colors.coral}>Your first song</Eyebrow>
               {draft.recipient.name.trim() ? (
@@ -189,8 +191,8 @@ export default function Home() {
             </View>
 
             </View>
-            <View style={desktop ? { flex: 1 } : undefined}>
-            <Text accessibilityRole="header" style={[type.bold, { marginTop: desktop ? 16 : 30, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>How it works</Text>
+            <View style={wide ? { flex: 1 } : undefined}>
+            <Text accessibilityRole="header" style={[type.bold, { marginTop: wide ? 16 : 30, marginHorizontal: 20, fontSize: 21, color: colors.text }]}>How it works</Text>
             <View style={{ marginTop: 12, marginHorizontal: 16, gap: 8 }}>
               {STEPS.map((step, i) => (
                 <View key={step.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface }}>
@@ -275,7 +277,7 @@ export default function Home() {
               accessibilityRole="button"
               to={0.95}
               onPress={() => { tap(); startFor(o) }}
-              style={{ width: desktop ? '31%' : '48%', flexGrow: 1, minHeight: 168, padding: 14, borderRadius: 18, backgroundColor: occasionColour(o) }}
+              style={{ width: wide ? '31%' : '48%', flexGrow: 1, minHeight: 168, padding: 14, borderRadius: 18, backgroundColor: occasionColour(o) }}
             >
               {occasionPicture(o) ? <Image source={occasionPicture(o)} style={{ width: 72, height: 72, marginLeft: -4, marginTop: -4 }} contentFit="contain" accessibilityIgnoresInvertColors /> : null}
               <Text style={[type.bold, { marginTop: 6, fontSize: 20, color: colors.ink }]}>{o.replace("'", '’')}</Text>

@@ -8,12 +8,12 @@ import { Platform, useWindowDimensions } from 'react-native'
 import { isDesktopWidth, playerCard } from '@/lib/layout'
 
 // Keep in step with the max-width of #root in public/index.html.
-export const FRAME_WIDTH = 440
+export const FRAME_WIDTH = 640
 
 export function useFrameDimensions() {
   const window = useWindowDimensions()
   if (Platform.OS !== 'web') return window
-  if (isDesktopWidth(window.width)) return { ...window, ...playerCard(window) }
+  if (isDesktopWidth(window.width, window.height)) return { ...window, ...playerCard(window) }
   return { ...window, width: Math.min(window.width, FRAME_WIDTH) }
 }
 
