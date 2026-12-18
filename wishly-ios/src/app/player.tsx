@@ -4,7 +4,7 @@
 import { router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,6 +18,8 @@ import { Body, Button, Eyebrow, IconButton } from '@/components/ui'
 import { OCCASIONS } from '@/lib/catalog'
 import { useDraft } from '@/lib/draft'
 import { playerOrigin } from '@/lib/flight'
+import { useFrameDimensions } from '@/lib/frame'
+import { useDesktop } from '@/lib/layout'
 import { spring } from '@/lib/motion'
 import { usePlayer } from '@/lib/player'
 import { RED } from '@/lib/season'
@@ -27,7 +29,8 @@ const PAUSED = 0.86 // how far the cover sits back while paused
 
 export default function NowPlaying() {
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
+  const { width, height } = useFrameDimensions() // the app's column on the website; the card on a computer
+  const desktop = useDesktop()
   const still = useReducedMotion()
   const { track, playing, elapsed, total, line, toggle, seek } = usePlayer()
   const { set } = useDraft()
@@ -64,6 +67,15 @@ export default function NowPlaying() {
       if (done) scheduleOnRN(leave)
     }))
   }
+
+  // On a computer: Escape closes, like the dialogs.
+  useEffect(() => {
+    if (!desktop) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktop])
 
   // Pull down from the top to close. Scrolling wins until the lyrics are back
   // at the top.
@@ -128,9 +140,13 @@ export default function NowPlaying() {
     <View style={{ flex: 1 }}>
       <StatusBar style={RED ? 'light' : 'dark'} />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }, backdrop]} />
+      {/* On a computer the player is a card in the middle: click outside to close. */}
+      {desktop && <Pressable ph-label="Player: backdrop" accessibilityLabel="Close player" onPress={() => close()} style={[StyleSheet.absoluteFill, { cursor: 'auto' } as object]} />}
 
       <GestureDetector gesture={pan}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, borderRadius: 28, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, overflow: 'hidden' }, panel]}>
+        <Animated.View style={[desktop
+          ? { position: 'absolute', left: '50%', top: '50%', width, height, marginLeft: -width / 2, marginTop: -height / 2, backgroundColor: colors.bg, borderRadius: 28, overflow: 'hidden', boxShadow: '0 24px 80px rgba(43,26,34,0.3)' }
+          : [StyleSheet.absoluteFill, { backgroundColor: colors.bg, borderRadius: 28, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, overflow: 'hidden' }], panel]}>
           <View style={{ paddingTop: Math.max(insets.top, 12) - 4, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: RED ? colors.bar : undefined, zIndex: 1 }}>
             <IconButton label="Close player" onPress={() => close()}><ChevronDownIcon {...(RED ? { color: colors.onBar } : null)} /></IconButton>
             <Eyebrow color={RED ? colors.onPageMuted : undefined} style={{ fontSize: 13, letterSpacing: 0.6 }}>{track.label}</Eyebrow>

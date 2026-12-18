@@ -18,9 +18,14 @@ import { Platform } from 'react-native'
 
 import { trackFailure } from '@/lib/analytics'
 
+import { createGcpClient } from './gcpClient'
 import { createLocalClient } from './localClient'
 
-export const BASE44_APP_ID = process.env.EXPO_PUBLIC_BASE44_APP_ID
+// Which backend: Wishly's own on Google Cloud (EXPO_PUBLIC_BACKEND=gcp: the
+// website now, the iPhone app once it moves over), Base44 (an app ID set), or
+// the on-device demo (neither).
+export const isGcp = process.env.EXPO_PUBLIC_BACKEND === 'gcp'
+export const BASE44_APP_ID = isGcp ? undefined : process.env.EXPO_PUBLIC_BASE44_APP_ID
 export const isBase44 = Boolean(BASE44_APP_ID)
 // Optional: a local backend from `base44 dev` (http://localhost:4400) for testing.
 const SERVER_URL = process.env.EXPO_PUBLIC_BASE44_SERVER_URL || undefined
@@ -29,7 +34,7 @@ const SERVER_URL = process.env.EXPO_PUBLIC_BASE44_SERVER_URL || undefined
 // suggestSpelling). Always on against Base44: the Order entity lets only those
 // functions set a song, its status and its gift link. The demo store has
 // "Finish the song" and "deliver the correction" buttons instead.
-export const realSongs = isBase44
+export const realSongs = isBase44 || isGcp
 
 export const TOKEN_KEY = 'wishly.base44.token'
 
@@ -65,7 +70,7 @@ function reportFailures(c: Client): Client {
 }
 
 export async function initBase44(): Promise<Client> {
-  client = reportFailures(isBase44 ? remoteClient(await tokenStore.get()) : createLocalClient())
+  client = reportFailures(isGcp ? createGcpClient() : isBase44 ? remoteClient(await tokenStore.get()) : createLocalClient())
   return client
 }
 

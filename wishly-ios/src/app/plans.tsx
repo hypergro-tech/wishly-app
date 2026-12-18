@@ -2,6 +2,10 @@
 // offer code while there is one. Opens from Review when the buyer has no songs
 // left, and from Profile. Restore purchases and the Terms and Privacy links
 // are Apple's rules for a page that sells.
+// On the website (wallet.web) the same song is paid by card through Razorpay,
+// with any offer already taken off by the backend. The buyer first ticks that
+// the song is made straight away, so it can't then be cancelled
+// (site/refund.html), and there's a Refund Policy link instead of Restore.
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
@@ -10,13 +14,13 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
 
 import { CHRISTMAS_GIFTS, CodeTag } from '@/components/Offer'
 import { CheckIcon } from '@/components/icons'
-import { Body, Button, success, tap } from '@/components/ui'
+import { Body, Button, CheckCircle, success, tap } from '@/components/ui'
 import { track, trackFailure } from '@/lib/analytics'
 import { reachedPayment } from '@/lib/reminders'
 import { CHRISTMAS } from '@/lib/season'
-import { PRIVACY_URL, TERMS_URL } from '@/lib/site'
+import { PRIVACY_URL, REFUND_URL, TERMS_URL } from '@/lib/site'
 import { everydayTreat } from '@/lib/catalog'
-import { PurchaseCancelled, SignInFirst, useWallet } from '@/lib/wallet'
+import { PaidNotCounted, PurchaseCancelled, SignInFirst, useWallet } from '@/lib/wallet'
 import { colors, radius, shade, type } from '@/theme'
 
 const GIFTS = CHRISTMAS ? CHRISTMAS_GIFTS : require('../../assets/brand/offer-gift.png')
@@ -38,6 +42,9 @@ export default function Payment() {
   const price = wallet.price('song').label
   const { offer, offerPrice } = wallet
   const treat = everydayTreat(wallet.price('song').currency)
+  // The website: no Apple code box; the backend takes the offer off the price.
+  const web = wallet.web
+  const [agreed, setAgreed] = useState(false)
 
   // `code`: Apple's code sheet, with the code copied. Otherwise the full price.
   async function pay(how: 'buy' | 'code') {
@@ -65,6 +72,14 @@ export default function Payment() {
       if (e instanceof PurchaseCancelled) return track('purchase_cancelled', about) // They closed Apple's sheet.
       if (e instanceof SignInFirst) return router.push('/sign-in')
       trackFailure(how === 'code' ? 'redeem code' : 'purchase', e)
+      if (e instanceof PaidNotCounted) {
+        return Alert.alert('Your payment went through', 'It’s taking a moment to reach your account. Refresh this page in a minute. If your song still isn’t paid for, write to hello@trywishly.co with the email you sign in with.')
+      }
+      if (web) {
+        // The backend's own reason, e.g. "Payments on the website aren't open yet".
+        const why = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
+        return Alert.alert('Payment didn’t go through', why ?? 'Try again in a moment. If your card was charged, write to hello@trywishly.co and we’ll sort it out.')
+      }
       if (how === 'code') Alert.alert('The code didn’t go through', 'Nothing was charged. Try again, or pay for the song as usual.')
       else Alert.alert('Payment didn’t go through', 'Nothing was charged. Try again in a moment.')
     }
@@ -115,8 +130,8 @@ export default function Payment() {
             {treat ? <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: -2 }]}>{treat}</Text> : null}
             {offer ? (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{offer.percent}% off</Text>
-                <CodeTag code={offer.code} size={11} />
+                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{offer.percent}% off{web ? ', already taken off' : ''}</Text>
+                {web ? null : <CodeTag code={offer.code} size={11} />}
               </View>
             ) : null}
           </View>
@@ -131,7 +146,26 @@ export default function Payment() {
         </View>
       </View>
 
-      {offer ? (
+      {web ? (
+        <>
+          <Pressable ph-label="Agree: made now, no cancelling"
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: agreed }}
+            onPress={() => { tap(); setAgreed((a) => !a) }}
+            style={{ marginTop: 22, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}
+          >
+            <CheckCircle checked={agreed} size={24} />
+            <Text style={[type.regular, { flex: 1, fontSize: 14, lineHeight: 20, color: colors.text }]}>
+              I want my song made now, and I understand that once it starts, it can’t be cancelled or refunded, except as described in the{' '}
+              <Text accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(REFUND_URL)} style={[type.bold, { textDecorationLine: 'underline' }]}>Refund Policy</Text>.
+            </Text>
+          </Pressable>
+          <Button label={`Pay ${offerPrice ?? price}`} busy={busy === 'buy'} done={done === 'buy'} disabled={!agreed || busy !== null} onPress={() => pay('buy')} style={{ marginTop: 18 }} />
+          <Text style={[type.regular, { marginTop: 14, fontSize: 12, lineHeight: 17, color: colors.muted }]}>
+            {`Charged once, in US dollars (${offerPrice ?? price}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`}
+          </Text>
+        </>
+      ) : offer ? (
         <>
           <Button label={copied && busy === 'code' ? 'Code copied. Paste it in the next box' : offerPrice ? `Pay ${offerPrice} with ${offer.code}` : `Use ${offer.code}: ${offer.percent}% off`} trackAs="Pay with code" busy={busy === 'code' && !copied} done={done === 'code'} disabled={(busy !== null && busy !== 'code') || done === 'buy'} onPress={() => pay('code')} style={{ marginTop: 22 }} />
           <Button label={`Pay ${price} without the code`} trackAs="Pay full price" variant="ghost" size="md" busy={busy === 'buy'} done={done === 'buy'} disabled={(busy !== null && busy !== 'buy') || done === 'code'} onPress={() => pay('buy')} style={{ marginTop: 10 }} />
@@ -144,8 +178,9 @@ export default function Payment() {
       )}
 
       <View style={{ marginTop: 22, flexDirection: 'row', justifyContent: 'center', gap: 18, flexWrap: 'wrap' }}>
-        <Link label={busy === 'restore' ? 'Restoring…' : 'Restore purchases'} onPress={restore} />
+        {!web && <Link label={busy === 'restore' ? 'Restoring…' : 'Restore purchases'} onPress={restore} />}
         <Link label="Terms of Use" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
+        {web && <Link label="Refund Policy" onPress={() => WebBrowser.openBrowserAsync(REFUND_URL)} />}
         <Link label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
       </View>
     </ScrollView>

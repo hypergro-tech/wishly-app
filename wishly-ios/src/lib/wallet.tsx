@@ -29,12 +29,39 @@ import { rememberOffer } from '@/lib/reminders'
 const IAP: typeof import('expo-iap') | null = Platform.OS === 'ios' ? (() => { try { return require('expo-iap') } catch { return null } })() : null
 type StorePurchase = import('expo-iap').Purchase
 
+// The website (app.trywishly.co) takes payment through Razorpay instead of
+// Apple, in US dollars (base44/shared/razorpay.ts): one song as a payment, a
+// monthly or yearly plan as a Razorpay subscription.
+const WEB_PAY = Platform.OS === 'web' && realSongs
+
+type RazorpayResult = { razorpay_order_id?: string; razorpay_subscription_id?: string; razorpay_payment_id: string; razorpay_signature: string }
+type RazorpayCheckout = new (options: object) => { open: () => void; on: (event: string, fn: (r: unknown) => void) => void }
+let checkoutScript: Promise<RazorpayCheckout> | null = null
+
+// Razorpay's checkout script, loaded the first time someone pays.
+function loadCheckout(): Promise<RazorpayCheckout> {
+  const w = window as unknown as { Razorpay?: RazorpayCheckout }
+  if (w.Razorpay) return Promise.resolve(w.Razorpay)
+  checkoutScript ??= new Promise<RazorpayCheckout>((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    s.async = true
+    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : reject(new Error('Razorpay didn’t load')))
+    s.onerror = () => { checkoutScript = null; reject(new Error('Razorpay didn’t load')) }
+    document.head.appendChild(s)
+  })
+  return checkoutScript
+}
+
+// The card was charged, but the song hasn't shown up in their count yet.
+export class PaidNotCounted extends Error {}
+
 const SONG_SKU = planById('song').productId
 
 // The backend's count (base44/shared/credits.ts).
 type Credits = {
   required: boolean
-  plan: { id: Exclude<PlanId, 'song'>; since: string; renews_on: string; refills_on: string } | null
+  plan: { id: Exclude<PlanId, 'song'>; since: string; renews_on: string; refills_on: string; source?: 'apple' | 'razorpay'; cancelled?: boolean } | null
   plan_songs_left: number
   singles: number
   songs_left: number
@@ -99,7 +126,14 @@ type Wallet = {
   restore: () => Promise<boolean>
   spendSong: () => Promise<void>
   resetTest: () => Promise<void>
+  // Where the plan is managed: Apple (iPhone) or Razorpay (website), and
+  // whether a website plan is cancelled (it runs to refillsOn's period end).
+  planSource: 'apple' | 'razorpay' | null
+  planCancelled: boolean
+  planEnds: Date | null
+  cancelPlan: () => Promise<void>
   isTest: boolean // test purchases on this phone, not Apple
+  web: boolean // the website: Razorpay, one song at a time, no Apple
   launched: boolean // the backend's launch switch: real purchases only
   refresh: () => Promise<void>
   // What to do once a purchase on the plans screen goes through.
@@ -212,7 +246,55 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(KEY, JSON.stringify(next))
   }
 
+  // The website: Razorpay's checkout for one song (monthly and yearly are no
+  // longer sold, Kakuli 18 Dec 2026). The backend sets the price (with any
+  // offer already taken off) and checks the payment with Razorpay.
+  async function payOnWeb() {
+    if (!userRef.current) throw new SignInFirst('Sign in first')
+    const before = credits?.songs_left ?? 0
+    const order = (await b44().functions.invoke('razorpayOrder', { product: 'song' })).data as {
+      key_id: string; order_id: string; amount: number; currency: string; name: string; description: string; email: string; full_name: string
+    }
+    const Razorpay = await loadCheckout()
+    const paid = await new Promise<RazorpayResult>((resolve, reject) => {
+      const checkout = new Razorpay({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: order.name,
+        description: order.description,
+        // Wishly's icon in the checkout (public/icons), not a placeholder letter.
+        image: `${window.location.origin}/icons/icon-192.png`,
+        prefill: { email: order.email, name: order.full_name },
+        readonly: { email: true },
+        theme: { color: '#FF6B7A' },
+        handler: resolve,
+        // Closing it without paying, like closing Apple's sheet.
+        modal: { ondismiss: () => reject(new PurchaseCancelled()), confirm_close: true },
+      })
+      // A declined card: Razorpay says so in its window and lets them try again.
+      checkout.on('payment.failed', () => {})
+      checkout.open()
+    })
+    try {
+      const next = await call('razorpayPaid', { order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature })
+      if ((next as unknown as { error?: string })?.error) throw new Error((next as unknown as { error: string }).error)
+      setCredits(next)
+    } catch {
+      // Paid, but the check didn't come back (a dropped connection). Razorpay's
+      // webhook saves it too, so look for the song for a few seconds.
+      for (let i = 0; i < 4; i++) {
+        await wait(2500)
+        const next = await call('getCredits').catch(() => null)
+        if (next && next.songs_left > before) return setCredits(next)
+      }
+      throw new PaidNotCounted('Paid, not counted yet')
+    }
+  }
+
   async function buy() {
+    if (WEB_PAY) return payOnWeb()
     if (storeOn && IAP) {
       if (!userRef.current) throw new SignInFirst('Sign in first')
       const done = new Promise<void>((resolve, reject) => { pending.current = { sku: SONG_SKU, resolve, reject } })
@@ -254,6 +336,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   // Apple asks for a way to get back what was bought on another device or
   // after reinstalling. The test store only has what's on this phone.
   async function restore() {
+    if (WEB_PAY) {
+      // Nothing to fetch from a store: the backend already has every payment.
+      if (!userRef.current) throw new SignInFirst('Sign in first')
+      const next = await call('getCredits')
+      setCredits(next)
+      return Boolean(next?.plan || next?.singles)
+    }
     if (storeOn && IAP) {
       if (!userRef.current) throw new SignInFirst('Sign in first')
       const found = await IAP.getAvailablePurchases()
@@ -267,10 +356,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     return Boolean(latest.current.plan || latest.current.singles)
   }
 
+  // The website: cancel a Razorpay plan at the end of the period paid for.
+  async function cancelPlan() {
+    if (!userRef.current) throw new SignInFirst('Sign in first')
+    const next = await call('razorpayCancel')
+    if ((next as unknown as { error?: string })?.error) throw new Error((next as unknown as { error: string }).error)
+    setCredits(next)
+  }
+
   // Plan songs are used first, then single songs.
   async function spendSong() {
-    // With Apple's store the backend spends the song (startSong); just recount.
-    if (storeOn) return refresh()
+    // With Apple's store or the website's payments the backend spends the
+    // song (startSong); just recount.
+    if (payOn) return refresh()
     const w = latest.current
     if (w.plan && planSongsLeft(w) > 0) {
       const month = planMonth(w.plan.since)
@@ -281,8 +379,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     throw new Error('No songs left')
   }
 
+  // Real purchases: Apple's store in the iPhone app, Razorpay on the website.
+  const payOn = storeOn || WEB_PAY
   // The reminders mention the code only while it's theirs to use.
-  const offerNow = storeOn && credits?.required === true ? credits.offer ?? null : null
+  const offerNow = payOn && credits?.required === true ? credits.offer ?? null : null
   const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}:${offerNow.ends ?? ''}` : ''
   useEffect(() => {
     if (credits) rememberOffer(offerNow)
@@ -291,7 +391,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const left = planSongsLeft(saved)
   const launched = credits?.required === true
-  const real = storeOn && credits
+  const real = payOn && credits
   const offer = real && launched ? credits.offer ?? null : SAMPLE
   const songPrice = prices.song ?? usPrice('song')
   const value: Wallet = {
@@ -301,13 +401,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     singles: real ? credits.singles : saved.singles,
     songsLeft: real ? credits.songs_left : left + saved.singles,
     refillsOn: real ? (credits.plan ? new Date(credits.plan.refills_on) : null) : saved.plan ? nextRefill(saved.plan.since) : null,
-    isTest: !storeOn && !launched,
+    isTest: !payOn && !launched,
+    web: WEB_PAY,
     launched,
     refresh,
     buy,
     restore,
     spendSong,
     resetTest: () => save(EMPTY),
+    planSource: real && credits.plan ? credits.plan.source ?? 'apple' : null,
+    planCancelled: Boolean(real && credits.plan?.cancelled),
+    planEnds: real && credits.plan ? new Date(credits.plan.renews_on) : null,
+    cancelPlan,
     setAfterPurchase: (fn) => { after.current = fn },
     runAfterPurchase: () => {
       const fn = after.current

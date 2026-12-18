@@ -1,0 +1,12 @@
+rules_version = '2';
+// Wishly's Firestore database (`wishly`). Browsers and apps never read or write
+// it directly: everything goes through the Wishly API (server/main.ts), which
+// checks who is asking. The API's service account isn't bound by these rules.
+// Publish: sh server/firestore-rules.sh
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

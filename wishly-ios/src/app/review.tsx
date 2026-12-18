@@ -27,6 +27,7 @@ import { quoted } from '@/lib/text'
 import { PurchaseCancelled, SignInFirst, useWallet } from '@/lib/wallet'
 import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 // The labels read as if about one person ("Something she does").
 const ABOUT: Record<string, (p: string, s: string) => string> = {
@@ -38,6 +39,7 @@ const ABOUT: Record<string, (p: string, s: string) => string> = {
 }
 
 export default function Review() {
+  const page = usePageStyle('form') // a centered column on a computer
   const { draft, set, reset } = useDraft()
   const { user, setAfterSignIn } = useSession()
   const wallet = useWallet()
@@ -78,7 +80,9 @@ export default function Review() {
   const r = draft.recipient
   const paid = wallet.songsLeft > 0
   const full = wallet.price('song').label
-  const withCode = Boolean(wallet.offer && wallet.offerPrice)
+  // The website has no Apple code box: the offer is already off its price.
+  const withCode = !wallet.web && Boolean(wallet.offer && wallet.offerPrice)
+  const shown = wallet.web ? wallet.offerPrice ?? full : full
   const her = pronoun(draft, 'her')
   const she = pronoun(draft, 'she')
   const mood = MOODS.find((m) => m.id === draft.music.mood)?.label
@@ -99,6 +103,13 @@ export default function Review() {
     // that they're signed in.
     if (!wallet.isTest) await wallet.refresh()
     if (wallet.songsLeft > 0) return place(buyer)
+    // The website: the card payment page (it asks them to agree the song is
+    // made straight away), then the song is placed.
+    if (wallet.web) {
+      wallet.setAfterPurchase(() => { place(buyer) })
+      router.push({ pathname: '/plans', params: { name: r.name } })
+      return
+    }
     const useCode = how === 'code' && Boolean(wallet.offer)
     const about = useCode ? { plan: 'song', code: true, from: 'review' } : { plan: 'song', from: 'review' }
     setPaying(useCode ? 'code' : 'buy')
@@ -161,7 +172,7 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 32 }}>
+      <ScrollView ref={scroll} contentContainerStyle={[{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 32 }, page]}>
         <Garland />
         <View ref={content}>
         <View style={{ alignItems: 'center', marginTop: 14 }}>
@@ -321,11 +332,11 @@ export default function Review() {
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <View style={{ flex: 1 }}>
-              <Text style={[type.bold, { fontSize: 26, color: colors.text }]}>{paid ? `${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left` : full}</Text>
+              <Text style={[type.bold, { fontSize: 26, color: colors.text }]}>{paid ? `${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left` : shown}</Text>
               <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{canCreate || !confirmed ? merry('Ready before the cocoa cools ☕', 'Ready in a few minutes') : 'Read the lyrics first'}</Text>
             </View>
             <Button
-              label={paid ? (preview ? 'Hear it sung' : 'Create song') : `Pay ${full} & create`}
+              label={paid ? (preview ? 'Hear it sung' : 'Create song') : `Pay ${shown} & create`}
               icon={paid ? <Spark size={18} color={colors.onAction} /> : undefined}
               trackAs={paid ? undefined : 'Pay full price'}
               disabled={!canCreate}

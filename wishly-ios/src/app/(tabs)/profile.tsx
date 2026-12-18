@@ -14,11 +14,14 @@ import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
 import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
+import { useInstall } from '@/lib/pwa'
 import { useWallet } from '@/lib/wallet'
 import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 export default function Profile() {
+  const page = usePageStyle('form') // a centered column on a computer
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(12)
@@ -30,12 +33,36 @@ export default function Profile() {
   const [reminders, setReminders] = useState(true)
   useEffect(() => { remindersOff().then((off) => setReminders(!off)) }, [])
   const plan = wallet.plan ? planById(wallet.plan.id) : null
+  // The website: no App Store to restore from, and no phone notifications or
+  // reminders (they're the iPhone's), so those rows stay in the app only.
+  const web = wallet.web
+  // The website: add Wishly to the home screen (lib/pwa).
+  const installer = useInstall()
   const refill = wallet.refillsOn?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
   const restore = async () => {
     const found = await wallet.restore().catch(() => false)
     Alert.alert(found ? 'Purchases restored' : 'Nothing to restore', found ? 'Your songs are back.' : 'We couldn’t find a Wishly song bought with this Apple Account.')
   }
+
+  const planEnds = wallet.planEnds?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const cancelPlan = () =>
+    Alert.alert(
+      'Cancel your plan?',
+      `It won’t renew. You keep your plan and its songs until ${planEnds}.`,
+      [
+        { text: 'Keep my plan', style: 'cancel' },
+        {
+          text: 'Cancel plan',
+          style: 'destructive',
+          onPress: () =>
+            wallet.cancelPlan().then(
+              () => Alert.alert('Plan cancelled', `Your plan stays active until ${planEnds}.`),
+              () => Alert.alert('Couldn’t cancel your plan', 'Check your connection and try again, or write to hello@trywishly.co.'),
+            ),
+        },
+      ],
+    )
 
   const logOut = () =>
     Alert.alert('Log out of Wishly?', 'Your songs stay saved to your account.', [
@@ -65,7 +92,7 @@ export default function Profile() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 16 + GARLAND_ROOM, paddingHorizontal: 20, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 16 + GARLAND_ROOM, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
       >
         <Garland top={insets.top} />
@@ -93,25 +120,33 @@ export default function Profile() {
         <Section title="Your songs">
           <Row label="My songs" onPress={() => router.push('/songs')} />
           <Row label="Start a new song" onPress={() => router.navigate('/create')} />
+          {installer.kind === 'prompt' && <Row label="Install Wishly" detail="Add to home screen" onPress={() => { installer.install().catch(() => {}) }} />}
+          {installer.kind === 'ios' && (
+            <Row label="Add Wishly to your Home Screen" onPress={() => Alert.alert('Add Wishly to your Home Screen', 'In Safari, tap the Share button, then “Add to Home Screen”. Wishly then opens like an app.')} />
+          )}
         </Section>
 
-        {/* Monthly and yearly are no longer sold (Kakuli, 18 Dec 2026); someone
-            who already has one still sees it, and can manage it. */}
+        {/* Monthly and yearly are no longer sold, on the iPhone or the website
+            (Kakuli, 18 Dec 2026); someone who already has one still sees it,
+            and can manage it: Apple's in Settings, a website plan here. */}
         <Section title="Purchases">
           {plan && (
             <Row
               label={`${plan.name} plan`}
               detail={`${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}`}
-              onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')}
+              onPress={() => (wallet.planSource === 'apple' ? Linking.openURL('https://apps.apple.com/account/subscriptions') : router.navigate('/create'))}
             />
           )}
           <Row label="One song" detail={wallet.singles > 0 ? `${wallet.singles} to use` : wallet.price('song').label} onPress={() => (wallet.singles > 0 ? router.navigate('/create') : router.push('/plans'))} />
-          {plan && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
-          <Row label="Restore purchases" onPress={restore} />
+          {plan && wallet.planSource === 'apple' && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
+          {plan && wallet.planSource === 'razorpay' && (wallet.planCancelled
+            ? <Row label="Plan cancelled" detail={`ends ${planEnds}`} onPress={() => Alert.alert('Plan cancelled', `Your plan stays active until ${planEnds}.`)} />
+            : <Row label="Cancel plan" detail={`renews ${planEnds}`} onPress={cancelPlan} />)}
+          {!web && <Row label="Restore purchases" onPress={restore} />}
           {wallet.isTest && (wallet.plan || wallet.singles > 0) ? <Row label="Clear test purchases" onPress={() => wallet.resetTest()} /> : null}
         </Section>
 
-        <Section title="Settings">
+        {!web && <Section title="Settings">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: shade(0.06) }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.regular, { fontSize: 16, color: colors.text }]}>Reminders and offers</Text>
@@ -136,7 +171,7 @@ export default function Profile() {
               Alert.alert('Test notification', result)
             }} />
           )}
-        </Section>
+        </Section>}
 
         <Section title="Help">
           {HELP.map((p) => <Row key={p.path} label={p.label} onPress={() => openSitePage(p.path)} />)}

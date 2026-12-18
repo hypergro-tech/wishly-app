@@ -23,11 +23,15 @@
   ],
   "exclude": [
     "base44/functions",
+    "server",
     "base44/shared/ai.ts",
     "base44/shared/song.ts",
     "base44/shared/appStore.ts",
     "base44/shared/credits.ts",
+    "base44/shared/razorpay.ts",
+    "base44/shared/email.ts",
     "scripts/song-tests",
+    "scripts/payment-tests",
     "node_modules"
   ]
 }

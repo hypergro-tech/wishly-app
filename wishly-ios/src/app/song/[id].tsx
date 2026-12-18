@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { track } from '@/lib/analytics'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
 
 import { realSongs } from '@/api/base44Client'
@@ -24,6 +24,7 @@ import { saveSong } from '@/lib/saveSong'
 import { quoted } from '@/lib/text'
 import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
+import { usePageStyle } from '@/lib/layout'
 
 export default function SongScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -139,6 +140,7 @@ function HeldUp({ order, held }: { order: Order; held: 'retry' | 'person' }) {
 }
 
 function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const correcting = order.status === 'correction_requested'
   const held = songHeldUp(order)
   const cover = orderCover(order)
@@ -149,7 +151,7 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
     ['Ready', 'next'],
   ]
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
       {/* The song's own artwork from the start, the same one it keeps when
           it's ready and on the gift page. The title isn't written yet, so
           the cover carries their name. */}
@@ -205,6 +207,7 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
 }
 
 function Check({ order }: { order: Order }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const player = usePlayer()
   const track = orderTrack(order)!
   const now = useTrack(track.key)
@@ -234,7 +237,7 @@ function Check({ order }: { order: Order }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 32 }, page]}>
         <Header order={order} size={240} celebrate={celebrate} />
 
         <View style={{ marginTop: 18, marginHorizontal: 12 }}>
@@ -322,6 +325,7 @@ function SaveSong({ order, button }: { order: Order; button?: boolean }) {
 }
 
 function Give({ order }: { order: Order }) {
+  const page = usePageStyle('form') // a centered column on a computer
   const link = giftUrl(order)
   const name = forWhom(order)
   const her = pronoun(order, 'her')
@@ -344,7 +348,8 @@ function Give({ order }: { order: Order }) {
     success()
     Alert.alert('Link copied', `Paste it in a message to ${name}, or add it to your story with a link sticker.`, [
       { text: 'Not now', style: 'cancel' },
-      { text: 'Open Instagram', onPress: () => open('instagram://app').catch(() => open('https://www.instagram.com/direct/inbox/')) },
+      // A computer has no Instagram app to open: the website goes to its inbox.
+      { text: 'Open Instagram', onPress: () => open(Platform.OS === 'web' ? 'https://www.instagram.com/direct/inbox/' : 'instagram://app').catch(() => open('https://www.instagram.com/direct/inbox/')) },
     ])
   }
   const message = `${text}\n${link}`
@@ -355,13 +360,14 @@ function Give({ order }: { order: Order }) {
     { label: 'Email', icon: <EmailIcon />, go: () => (link ? open(`mailto:?subject=${encodeURIComponent(`A song for ${name}`)}&body=${encodeURIComponent(`${text}\n\n${link}`)}`) : needLink()) },
     { label: 'Copy link', icon: <LinkIcon />, go: async () => { if (!link) return needLink(); await Clipboard.setStringAsync(link); success(); setSent(true) } },
     { label: 'More', icon: <MoreIcon />, go: share },
-  ]
+  // Browsers without a share sheet (most computers) can't do "More".
+  ].filter((t) => t.label !== 'More' || Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator))
   const opened = order.gift?.opened_count ?? 0
   // The ribbon draws itself round the cover once it's sent; it stays on songs already given.
   const ribbon = sent ? <Ribbon width={320} draw /> : opened ? <Ribbon width={320} /> : null
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
       <Header order={order} size={220} badge={<Chip label={opened ? 'Given' : 'Ready to give'} bg={colors.mint} />} ribbon={ribbon} />
 
       <Card style={{ marginTop: 22 }}>

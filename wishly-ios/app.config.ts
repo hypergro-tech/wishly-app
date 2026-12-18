@@ -11,5 +11,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const plugins = (config.plugins ?? []).map((p) =>
     Array.isArray(p) && p[0] === 'react-native-fbsdk-next' ? [p[0], { ...p[1], clientToken: token ?? '' }] : p,
   ) as ExpoConfig['plugins']
-  return { ...config, plugins } as ExpoConfig
+  // The website build (scripts/build-web.sh) serves the app at trywishly.co/app.
+  // Only that build sets WISHLY_WEB_BASE: the base path also changes where
+  // `expo export` writes assets, so iPhone builds and updates never see it.
+  const baseUrl = process.env.WISHLY_WEB_BASE
+  const experiments = baseUrl ? { ...config.experiments, baseUrl } : config.experiments
+  return { ...config, plugins, experiments } as ExpoConfig
 }

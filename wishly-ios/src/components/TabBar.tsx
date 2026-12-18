@@ -1,9 +1,10 @@
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from 'expo-router/js-tabs'
-import { useContext, useRef, type ComponentRef } from 'react'
+import { useContext, useEffect, useRef, type ComponentRef } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle } from 'react-native-reanimated'
 
 import { openPlayer } from '@/lib/flight'
+import { useDesktop } from '@/lib/layout'
 import { useGlide, usePop, useRise } from '@/lib/motion'
 import { usePlayer } from '@/lib/player'
 import { colors, type, shade } from '@/theme'
@@ -20,6 +21,11 @@ const RAISE = 18 // how far Create stands above the bar
 // room for it with useBottomTabBarHeight().
 export default function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const reportHeight = useContext(BottomTabBarHeightCallbackContext)
+  // On a computer the sidebar and the bottom player bar take over
+  // (components/desktop.tsx), so screens need no room for a tab bar.
+  const desktop = useDesktop()
+  useEffect(() => { if (desktop) reportHeight?.(0) }, [desktop, reportHeight])
+  if (desktop) return null
   return (
     <View pointerEvents="box-none" onLayout={(e) => reportHeight?.(e.nativeEvent.layout.height)} style={styles.float}>
       <MiniPlayer />
@@ -67,7 +73,8 @@ function Tab({ name, active, onPress }: { name: string; active: boolean; onPress
 
 // Whatever is playing, wherever you are. Tap to open the full player, which
 // grows out of this cover.
-function MiniPlayer() {
+// `wide`: the website on a computer, a bar along the bottom of the page.
+export function MiniPlayer({ wide = false }: { wide?: boolean }) {
   const { track, playing, elapsed, total, toggle } = usePlayer()
   const cover = useRef<ComponentRef<typeof View>>(null)
   const progress = useGlide(total ? Math.min(1, elapsed / total) : 0)
@@ -77,7 +84,7 @@ function MiniPlayer() {
   // The open-player area and the play button are siblings, so VoiceOver can
   // reach both.
   return (
-    <Animated.View entering={rise(0, 48)} style={styles.lift}>
+    <Animated.View entering={rise(0, 48)} style={[styles.lift, wide && styles.wide]}>
       <Glass style={styles.mini} fallback={colors.raised}>
         {/* Nearly solid, so a button's words beneath don't mix with the song's name. */}
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.92)' }]} />
@@ -146,5 +153,6 @@ const styles = StyleSheet.create({
     gap: 12,
     overflow: 'hidden',
   },
+  wide: { marginHorizontal: 0, marginBottom: 14, width: '100%', maxWidth: 1100, alignSelf: 'center' },
   track: { position: 'absolute', left: 12, right: 12, bottom: 0, height: 2, backgroundColor: shade(0.15) },
 })

@@ -1,6 +1,6 @@
 # What Wishly collects
 
-Every piece of personal data the app and backend handle: why, where it goes, and
+Every piece of personal data the app (iPhone and the website build at trywishly.co/app) and backend handle: why, where it goes, and
 how long it's kept. The public privacy policy (`site/privacy.html`, live at
 trywishly.co/privacy) and the App Store privacy answers must match this list.
 Change all three together.
@@ -12,9 +12,11 @@ Change all three together.
 | Lyrics and audio | The product | Base44 (database, file storage) | Until the song or account is deleted (the audio file can stay in storage; see below) |
 | Gift message, from-name | Shown on the gift page | Base44; anyone with the gift link | Until the song or account is deleted |
 | Purchases (product, date, Apple transaction id) | Songs and plans paid for | Apple; Base44 | Kept for accounting after deletion |
+| Website payments (product, amount, currency, date, status incl. refunds, Razorpay payment id and order id, buyer account) | Single songs paid for on the website | Razorpay (India: also card details, email, phone if entered, device info for fraud checks); Base44 | Kept for accounting after deletion (India: up to 8 years) |
+| Website browser storage (local storage: sign-in token, song draft, seen-once flags, offer, analytics id) | Keep the web app signed in and the draft safe | The buyer's browser only (Razorpay Checkout may set its own cookies) | Until sign-out or the browser's site data is cleared |
 | Push address, time zone, random install id, "reminders and offers" choice (Device) | "Your song is ready", reminders and offers | Base44; Expo push service; Apple | Until the account is deleted, or the phone stops using Wishly |
 | Lyrics written before paying (LyricPreview): names, occasion, lyrics | Show the lyrics first, then sing the same words | Base44; Google Gemini | Until the account is deleted |
-| App usage: screens, time per screen, button labels, failed steps, crashes, phone model, app version, Base44 user id | Find what's confusing or broken | PostHog (US) | Up to a year |
+| App usage: screens, time per screen, button labels, failed steps, crashes, phone model (browser on the website), app version, Base44 user id | Find what's confusing or broken | PostHog (US) | Up to a year |
 | Screen recordings (iPhone app, from 1.0.3): how screens look and where people tap, with all text and text boxes hidden on the phone; no console logs or network requests | See where people get stuck | PostHog (US) | Up to 90 days |
 | Usage counts per function per day | Rate limits on AI calls | Base44 (Usage entity) | Kept; one row per buyer per function per day |
 
@@ -24,6 +26,9 @@ lyrics or messages (see `src/lib/analytics.tsx`); screen recordings hide all
 text on screen. Set PostHog's recording retention to 90 days to match.
 
 ## App Store privacy answers (App Store Connect → App Privacy)
+
+These cover the iPhone app only. Website payments through Razorpay (added 2 Dec 2026) happen
+outside the app, and purchase history is already declared, so these answers don't change.
 
 - Contact info: email address, name. Linked to the user. App functionality.
 - User content: other user content (song details, messages), audio (songs). Linked. App functionality.

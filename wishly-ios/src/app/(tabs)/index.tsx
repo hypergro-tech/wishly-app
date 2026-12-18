@@ -25,6 +25,7 @@ import { OfferCard } from '@/components/Offer'
 import { ChristmasBar, ChristmasHero, RedGift } from '@/components/Season'
 import { CHRISTMAS, RED } from '@/lib/season'
 import { colors, tint, type, shade } from '@/theme'
+import { usePageStyle, useDesktop } from '@/lib/layout'
 
 const STEPS = [
   { tint: colors.lilac, title: 'Tell us one memory', sub: 'The nickname, the joke, the Sunday ritual.' },
@@ -37,6 +38,10 @@ export default function Home() {
   const insets = useSafeAreaInsets()
   const tabBar = useBottomTabBarHeight()
   const header = useScrollHeader(56)
+  // A computer: a wider page, side-by-side cards, grids instead of rows.
+  const desktop = useDesktop()
+  // Side by side only with room beside the sidebar (not an iPad held upright).
+  const page = usePageStyle('wide')
   const { user } = useSession()
   const { set } = useDraft()
   const [orders, setOrders] = useState<Order[] | null>(null)
@@ -74,14 +79,15 @@ export default function Home() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: tabBar + 32 }}
+        contentContainerStyle={[{ paddingTop: insets.top + 8, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
         <RedGift />
         <ChristmasBar height={insets.top + 56} />
-        <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* The sidebar has the logo and Sign in on a computer. */}
+        {!desktop && <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Logo size={25} reversed={CHRISTMAS} />
           {user ? (
             <Squish ph-label="Your profile"
@@ -103,7 +109,7 @@ export default function Home() {
               <Text style={[type.bold, { fontSize: 14, color: colors.onBar }]}>Sign in</Text>
             </Squish>
           )}
-        </View>
+        </View>}
 
         {/* Until Christmas: the gift banner with the offer, above everything else. */}
         <ChristmasHero onStart={() => startFor('Christmas')} style={{ marginTop: RED ? 0 : 12 }} />

@@ -14,6 +14,8 @@ export const LIMITS = {
   previewLyrics: { perMinute: 3, perDay: 8 },
   previewLyricsAll: { perMinute: 30, perDay: 1500 },
   saveDevice: { perMinute: 10, perDay: 50 },
+  // Website checkout: each try makes a Razorpay order (free, but no need for hundreds).
+  razorpayOrder: { perMinute: 6, perDay: 40 },
 } as const
 
 export type Action = keyof typeof LIMITS
