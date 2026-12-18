@@ -1,5 +1,4 @@
 import { router, useFocusEffect } from 'expo-router'
-import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,13 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { listOrders, type Order } from '@/api/orders'
 import { useSession } from '@/api/session'
 import { Spark } from '@/components/brand'
-import { OfferStrip } from '@/components/Offer'
+import { GARLAND_DROP, Garland } from '@/components/Season'
 import Cover from '@/components/Cover'
-import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { ChevronRightIcon } from '@/components/icons'
 import { Squish } from '@/components/motion'
-import { Body, Button, Chip, Pill, Title, tap } from '@/components/ui'
+import { Body, Button, Chip, Pill, tap } from '@/components/ui'
 import { forWhom, orderCover, orderedLine, statusChip } from '@/lib/songs'
+import { startSong } from '@/lib/startSong'
+import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
 
 const FILTERS = [
@@ -22,10 +22,9 @@ const FILTERS = [
   { id: 'give', label: 'Ready to give', match: (o: Order) => o.status === 'approved' },
 ]
 
+// Opened from Profile.
 export default function MySongs() {
   const insets = useSafeAreaInsets()
-  const tabBar = useBottomTabBarHeight()
-  const header = useScrollHeader(12)
   const { user } = useSession()
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [filter, setFilter] = useState('all')
@@ -47,21 +46,17 @@ export default function MySongs() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
-        onScroll={header.onScroll}
-        scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }}
-        scrollIndicatorInsets={{ bottom: tabBar }}
+        contentContainerStyle={{ paddingTop: 4 + GARLAND_DROP, paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
         refreshControl={<RefreshControl tintColor={colors.muted} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} />}
       >
-        <Title size={34}>My songs</Title>
-        <OfferStrip startsSong />
+        <Garland />
 
         {needsSignIn ? (
-          <Empty title="Your songs, on any device." body="Sign in to hear the songs you’ve made." action="Sign in" onPress={() => router.push('/sign-in')} />
+          <Empty title="Your songs, on any device." body={merry('Sign in to unwrap the songs you’ve made 🎁', 'Sign in to hear the songs you’ve made.')} action="Sign in" onPress={() => router.push('/sign-in')} />
         ) : orders === null ? (
           <ActivityIndicator style={{ marginTop: 40 }} color={colors.muted} />
         ) : orders.length === 0 ? (
-          <Empty title="No songs yet." body="One small memory is enough to begin." action="Create a song" onPress={() => router.navigate('/create')} />
+          <Empty title={merry("Your stocking’s empty… for now", 'No songs yet.')} body={merry('One small memory is enough to fill it.', 'One small memory is enough to begin.')} action="Create a song" onPress={startSong} />
         ) : (
           <>
             <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
@@ -97,7 +92,6 @@ export default function MySongs() {
           <Body muted size={13} style={{ marginTop: 28, textAlign: 'center' }}>Signed in as {user.email}</Body>
         )}
       </ScrollView>
-      <ScrollHeader title="My songs" solid={header.solid} />
     </View>
   )
 }

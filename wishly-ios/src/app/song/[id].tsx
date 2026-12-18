@@ -22,6 +22,7 @@ import { honourees } from '@/lib/names'
 import { forWhom, orderCover, orderTrack, pronoun, songTitle } from '@/lib/songs'
 import { saveSong } from '@/lib/saveSong'
 import { quoted } from '@/lib/text'
+import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
 
 export default function SongScreen() {
@@ -185,7 +186,7 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
       ) : (
       <Card style={{ marginTop: 22 }}>
         <Text style={[type.bold, { fontSize: 19, color: colors.text }]}>
-          {correcting ? 'We’re making your correction.' : `We’re writing ${forWhom(order)}’s song.`}
+          {correcting ? 'We’re making your correction.' : merry(`The elves are writing ${forWhom(order)}’s song 🎄`, `We’re writing ${forWhom(order)}’s song.`)}
         </Text>
         {correcting ? (
           <Body muted style={{ marginTop: 8 }}>

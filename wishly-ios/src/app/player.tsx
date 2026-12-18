@@ -2,6 +2,7 @@
 // cover growing out of whatever was tapped, follows your finger when pulled
 // down to close, and the cover sits back a little while paused.
 import { router } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -10,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 
 import Cover from '@/components/Cover'
+import { SnowFall } from '@/components/Season'
 import { ChevronDownIcon, LyricsIcon } from '@/components/icons'
 import { BigPlay, LyricView, Scrubber, SkipButton, useFollowLyrics } from '@/components/playback'
 import { Body, Button, Eyebrow, IconButton } from '@/components/ui'
@@ -18,6 +20,7 @@ import { useDraft } from '@/lib/draft'
 import { playerOrigin } from '@/lib/flight'
 import { spring } from '@/lib/motion'
 import { usePlayer } from '@/lib/player'
+import { RED } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
 
 const PAUSED = 0.86 // how far the cover sits back while paused
@@ -123,18 +126,28 @@ export default function NowPlaying() {
 
   return (
     <View style={{ flex: 1 }}>
+      <StatusBar style={RED ? 'light' : 'dark'} />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }, backdrop]} />
 
       <GestureDetector gesture={pan}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, borderRadius: 28, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, overflow: 'hidden' }, panel]}>
-          <View style={{ paddingTop: Math.max(insets.top, 12) - 4, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <IconButton label="Close player" onPress={() => close()}><ChevronDownIcon /></IconButton>
-            <Eyebrow style={{ fontSize: 13, letterSpacing: 0.6 }}>{track.label}</Eyebrow>
+          <View style={{ paddingTop: Math.max(insets.top, 12) - 4, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: RED ? colors.bar : undefined, zIndex: 1 }}>
+            <IconButton label="Close player" onPress={() => close()}><ChevronDownIcon {...(RED ? { color: colors.onBar } : null)} /></IconButton>
+            <Eyebrow color={RED ? colors.onPageMuted : undefined} style={{ fontSize: 13, letterSpacing: 0.6 }}>{track.label}</Eyebrow>
             <View style={{ width: 44 }} />
           </View>
 
           <GestureDetector gesture={native}>
             <Animated.ScrollView {...follow.scrollProps} bounces={false} contentContainerStyle={{ paddingHorizontal: 32, paddingBottom: insets.bottom + 32 }}>
+              {RED ? (
+                // Christmas (Kakuli, 18 Dec 2026): the red of the bar runs down behind
+                // the top of the cover, with snow falling on it.
+                <View pointerEvents="none" aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 16 + coverSize * 0.62, backgroundColor: colors.bar, overflow: 'hidden' }}>
+                  <SnowFall height={16 + coverSize * 0.62} clear={-8} />
+                  {/* A thin gold ribbon along its edge. */}
+                  <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 6, backgroundColor: colors.cta, borderTopWidth: 1, borderTopColor: '#FBE7AE', borderBottomWidth: 1, borderBottomColor: '#C99B45' }} />
+                </View>
+              ) : null}
               <Animated.View style={[{ alignItems: 'center', marginTop: 16 }, cover]}>
                 <Cover spec={track.cover} size={coverSize} shadow />
               </Animated.View>

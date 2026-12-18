@@ -2,6 +2,7 @@
 // account wall; the welcome is remembered on the phone.
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -43,6 +44,7 @@ export default function Welcome() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }} bounces={false}>
+      <StatusBar style="dark" />
       <Animated.View entering={rise(0, 10)} style={{ marginHorizontal: 16, borderRadius: 28, overflow: 'hidden' }}>
         <Animated.View style={still ? null : drifting}>
           <Image

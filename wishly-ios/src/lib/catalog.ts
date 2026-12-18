@@ -30,25 +30,65 @@ export const formatPrice = (n: number, currency = CURRENCY) =>
 // `amount` is null when Apple gives only the label.
 export type Price = { amount: number | null; currency: string; label: string }
 
+// A small everyday treat that costs about the same as one song in the buyer's
+// own App Store country (Kakuli, 18 Dec 2026, after "same as a cutting chai").
+// Picked to be true at the full price, so it stays true with a code. Keyed by
+// the currency Apple charges in; anywhere else shows no line rather than a
+// comparison nobody checked.
+const EVERYDAY: Record<string, string> = {
+  USD: 'Less than a latte',
+  CAD: 'About the price of a latte',
+  GBP: 'About the price of a flat white',
+  EUR: 'About the price of a cappuccino',
+  AUD: 'About the price of a flat white',
+  NZD: 'About the price of a flat white',
+  INR: 'About the price of a movie ticket',
+}
+export const everydayTreat = (currency: string) => EVERYDAY[currency.toUpperCase()] ?? null
+
 export const RELATIONSHIPS = ['Partner', 'Parent', 'Friend', 'Sibling', 'Child', 'Couple', 'Grandparent', 'Colleague', 'Someone else']
+// How a relationship reads after "They are your…" (the saved value stays "Couple").
+export const RELATIONSHIP_LABELS: Record<string, string> = { Couple: 'A couple' }
+
+// The second name (Kakuli, 18 Dec 2026):
+// - "A couple", on any occasion: required, both sung.
+// - Anniversary, wedding or Valentine's for anyone else: optional. Filled in,
+//   both are sung; empty, it's a song for one. For your own partner the
+//   second box is your own name, and the song is about you both.
+// - Otherwise: not asked.
+export type SecondName = 'required' | 'optional' | null
+export const secondName = (relationship: string, occasion: string): SecondName =>
+  relationship === 'Couple' ? 'required' : COUPLE_OCCASIONS.includes(occasion) ? 'optional' : null
 
 const ALL_OCCASIONS = [
   'Birthday', 'Anniversary', 'Wedding', "Valentine's Day", "Mother's Day", "Father's Day",
-  'Christmas', 'Milestone', 'Remembrance', 'Just because',
+  'Christmas', 'New Year', 'Milestone', 'Remembrance', 'Just because', 'Custom celebration',
 ]
-// Six occasions, in this order (16 Nov 2026, from Neha's feedback): they sit
-// in one row on Create that scrolls sideways. Add Mother's Day and the others
-// here close to their dates.
-const OCCASIONS_ON = ['Birthday', 'Anniversary', 'Christmas', 'Milestone', 'Wedding', "Valentine's Day"]
+// Six occasions, in this order (Kakuli, 18 Dec 2026): the circles on Home and
+// the row on Create. Weddings, milestones and anything else are a "Custom
+// celebration", where the buyer says what it is. Add Mother's Day and the
+// others here close to their dates.
+const OCCASIONS_ON = ['Christmas', 'New Year', 'Birthday', 'Anniversary', "Valentine's Day", 'Custom celebration']
 export const OCCASIONS = OCCASIONS_ON.filter((o) => ALL_OCCASIONS.includes(o))
 
-// Songs for two people: Create asks for both names (each with its own
-// "Sounds like") and both are sung.
+// Love-song occasions: they take "A line for the song" and start on the
+// Romantic mood. Whether there are two names is up to twoNames().
 export const COUPLE_OCCASIONS = ['Anniversary', 'Wedding', "Valentine's Day"]
 export const forCouple = (occasion: string) => COUPLE_OCCASIONS.includes(occasion)
 // Occasions with the optional "A line for the song" box: the couple ones, and
 // Christmas (17 Nov 2026). The backend checks the same list in songPipeline.ts.
 export const takesSongLine = (occasion: string) => forCouple(occasion) || occasion === 'Christmas'
+
+// Occasions where the buyer says what's being celebrated, and the song sings
+// it: a custom celebration (Milestone, before 18 Dec 2026). The backend checks
+// the same list in shared/names.ts.
+export const takesNote = (occasion: string) => occasion === 'Custom celebration' || occasion === 'Milestone'
+
+// The mood an occasion starts on, until they pick one (Kakuli, 18 Dec 2026).
+export const OCCASION_MOODS: Record<string, string> = {
+  "Valentine's Day": 'romantic', Anniversary: 'romantic', Wedding: 'romantic',
+  Birthday: 'upbeat', Christmas: 'upbeat', 'New Year': 'energetic',
+}
 
 export const PRONOUNS = ['she/her', 'he/him', 'they/them']
 
@@ -73,6 +113,8 @@ export const OCCASION_TONES: Record<string, { line: string; tint: Tint; gentle?:
   "Mother's Day": { line: 'For the ways she made ordinary days better.', tint: 'mint' },
   "Father's Day": { line: 'For the ways he made ordinary days better.', tint: 'mint' },
   Christmas: { line: 'The best thing under the tree is a story only you could tell.', tint: 'butter' },
+  'New Year': { line: 'Start their year with a song about them.', tint: 'butter' },
+  'Custom celebration': { line: 'Whatever you’re celebrating, make it a song.', tint: 'mint' },
   Milestone: { line: 'Look how far they’ve come. Tell them in a song.', tint: 'butter' },
   Remembrance: { line: 'Start with one memory. When you are ready.', tint: 'mint', gentle: true },
   'Just because': { line: 'No big reason. Just your person.', tint: 'lilac' },
@@ -161,30 +203,19 @@ export const STORY_TIPS = [
   'Even one true detail makes the song sound like them.',
 ]
 
-// How people pay, confirmed 13 Nov 2026: one song, or a monthly or yearly plan
-// with 3 songs a month. Payment goes through Apple, so each plan is an App
-// Store product with the id below, and its price in App Store Connect must
-// match the one here. No free trial; unused songs don't carry over.
+// How people pay (Kakuli, 18 Dec 2026): $4 for one song, nothing else. Payment
+// goes through Apple, so the price in App Store Connect must match this one.
+// Monthly and yearly (3 songs a month) are no longer sold; they stay here only
+// for anyone who still has one. No free trial.
 export const SONGS_PER_MONTH = 3
 export type PlanId = 'song' | 'monthly' | 'yearly'
-export type Plan = { id: PlanId; productId: string; name: string; price: number; per?: 'month' | 'year'; was?: number }
-// `was` shows crossed out beside the price, with a "Launch offer" chip. The
-// $49 test of it (16 Nov 2026) was removed before App Store review on 17 Nov:
-// Apple and US rules need a "was" price that's really charged. Set it again
-// only for a price Wishly has actually sold at.
-export const PLANS: Plan[] = [
-  { id: 'song', productId: 'com.hypergro.wishly.song', name: 'One song', price: 29 },
-  { id: 'monthly', productId: 'com.hypergro.wishly.monthly', name: 'Monthly', price: 39, per: 'month' },
-  { id: 'yearly', productId: 'com.hypergro.wishly.yearly', name: 'Yearly', price: 199, per: 'year' },
+export type Plan = { id: PlanId; productId: string; name: string; price: number }
+const PLANS: Plan[] = [
+  { id: 'song', productId: 'com.hypergro.wishly.song', name: 'One song', price: 4 },
+  { id: 'monthly', productId: 'com.hypergro.wishly.monthly', name: 'Monthly', price: 39 },
+  { id: 'yearly', productId: 'com.hypergro.wishly.yearly', name: 'Yearly', price: 199 },
 ]
 export const planById = (id: PlanId) => PLANS.find((p) => p.id === id)!
-
-// What one song works out to on each plan, rounded to the cent.
-export const pricePerSong = (p: Plan, amount = p.price) =>
-  Math.round((p.per === 'year' ? amount / (SONGS_PER_MONTH * 12) : p.per === 'month' ? amount / SONGS_PER_MONTH : amount) * 100) / 100
-
-// "Save 57%": yearly against twelve months of the monthly plan.
-export const yearlySaving = (year = planById('yearly').price, month = planById('monthly').price) => Math.round((1 - year / (month * 12)) * 100)
 
 export const usPrice = (id: PlanId): Price => ({ amount: planById(id).price, currency: CURRENCY, label: formatPrice(planById(id).price) })
 
@@ -226,7 +257,8 @@ export function quote({ delivery = 'standard', extras = [] as string[] }: { deli
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 
-// Example songs. Photography is illustrative and does not show real customers.
+// Example songs, named for the person they're for (Kakuli, 18 Dec 2026), each
+// with a photo of people. Photography is illustrative and does not show real customers.
 export type Example = {
   id: string
   title: string
@@ -238,6 +270,7 @@ export type Example = {
   photoAlt: string
   tint: Tint
   coverName: string
+  wish?: string // the grey line under their name on Home
   lines: string[] // a few lines to quote on cards
   // A real song made with the Wishly song engine, and its full lyrics. Only
   // examples with a recording are shown: a music-only preview doesn't show
@@ -252,7 +285,7 @@ const ALL_EXAMPLES: Example[] = [
   // Made 17 Nov 2026 with the live song engine; photos are Wishly's own.
   {
     id: 'ex-christmas',
-    title: 'One More Christmas Movie',
+    title: 'Merry Christmas, Nora',
     for: 'For Nora, from her brother',
     occasion: 'Christmas',
     mood: 'joyful',
@@ -261,6 +294,7 @@ const ALL_EXAMPLES: Example[] = [
     photoAlt: 'A woman laughing with a tray of gingerbread cookies while her little brother sneaks one, a Christmas tree behind them',
     tint: 'mint',
     coverName: 'Nora',
+    wish: 'Merry Christmas',
     lines: [
       'December is here again, Nora',
       'You bake way too many gingerbread men',
@@ -299,7 +333,7 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex1',
-    title: 'Five More Minutes',
+    title: 'Happy Anniversary, Maya',
     for: 'For Maya, from her husband',
     occasion: 'Anniversary',
     mood: 'tender',
@@ -308,6 +342,7 @@ const ALL_EXAMPLES: Example[] = [
     photoAlt: 'A couple laughing on the kitchen floor over a stack of pancakes',
     tint: 'lilac',
     coverName: 'Maya',
+    wish: 'Happy anniversary',
     lines: [
       'You whisper five more minutes from the bed',
       'On Sunday mornings, Maya, at the stove',
@@ -339,7 +374,7 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex2',
-    title: 'Seven-Stop Map',
+    title: 'Happy Birthday, Mei',
     for: 'For Mei, from her friends',
     occasion: 'Birthday',
     mood: 'joyful',
@@ -348,6 +383,7 @@ const ALL_EXAMPLES: Example[] = [
     photoAlt: 'Friends laughing around a birthday cake at a crowded table',
     tint: 'butter',
     coverName: 'Mei',
+    wish: 'Happy birthday',
     lines: [
       'You plan every trip we take, Mei',
       'With a seven-stop map for the day',
@@ -375,6 +411,50 @@ const ALL_EXAMPLES: Example[] = [
         ],
       },
       { label: 'Outro', lines: ['Walking and singing with you, dear Mei'] },
+    ],
+  },
+  // Made 18 Dec 2026 with the live song engine.
+  {
+    id: 'ex-sandra',
+    title: 'Happy Birthday, Sandra',
+    for: 'For Sandra, from her best friend',
+    occasion: 'Birthday',
+    mood: 'upbeat',
+    tags: ['Birthday', 'Upbeat', 'Pop'],
+    photo: require('../../assets/brand/sandra-birthday.jpg'),
+    photoAlt: 'A woman laughing as her best friend hugs her on a rooftop, a birthday gift in her hand',
+    tint: 'butter',
+    coverName: 'Sandra',
+    wish: 'Happy birthday',
+    lines: [
+      'In the kitchen I still see you dance',
+      'We drove to the beach at first sunrise',
+      'You grin at me and say, “One more song”',
+      'Happy birthday, Sandra',
+    ],
+    audio: require('../../assets/audio/examples/sandra.mp3'),
+    sections: [
+      {
+        label: 'Verse',
+        lines: [
+          'In the kitchen I still see you dance',
+          'And I smile wide while the coffee brews',
+          'We drove to the beach at first sunrise',
+          'With all of the windows rolled way down',
+          'Sandra, I come back to that sweet sound',
+        ],
+      },
+      {
+        label: 'Chorus',
+        lines: [
+          'You grin at me and say, “One more song”',
+          'We turn it up loud and sing so strong',
+          'Sandra, keep that glow the whole year through',
+          'This new tune right here is all for you',
+          'Happy birthday, Sandra',
+        ],
+      },
+      { label: 'Outro', lines: ['Happy birthday, Sandra'] },
     ],
   },
   {
@@ -426,7 +506,7 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex-valentine',
-    title: 'Team E and M',
+    title: 'Happy Valentine’s, Ella & Marcus',
     for: 'For Ella & Marcus, from a friend',
     occasion: 'Valentine\'s Day',
     mood: 'tender',
@@ -435,6 +515,7 @@ const ALL_EXAMPLES: Example[] = [
     photoAlt: 'A couple laughing on the couch over late-night tacos by candlelight',
     tint: 'lilac',
     coverName: 'Ella & Marcus',
+    wish: 'Happy Valentine’s',
     lines: [
       'I love watching you two together',
       'The quiet way that Ella smiles',
@@ -509,22 +590,22 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex4',
-    title: 'Captain of the Kitchen',
+    title: 'Happy Birthday, Dad',
     for: 'For Dad, from his three kids',
     occasion: 'Birthday',
     mood: 'playful',
     tags: ['Birthday', 'Playful', 'Acoustic'],
-    photo: null,
-    photoAlt: '',
+    photo: require('../../assets/brand/dad-kitchen.jpg'),
+    photoAlt: 'A dad flipping pancakes at the stove with his kids laughing around him',
     tint: 'mint',
     coverName: 'Dad',
+    wish: 'Happy birthday',
     lines: [
       'Dad, you are the Captain of the Kitchen',
       'Saturday pancakes and singing to the radio',
       'Happy birthday to our favorite Dad',
       'I know we would choose you all over again',
     ],
-    art: 1,
     audio: require('../../assets/audio/examples/dad.mp3'),
     sections: [
       {
@@ -573,22 +654,22 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex6',
-    title: 'Sweet Tea and Peach Pie',
+    title: 'For Grandma, With Love',
     for: 'For Grandma, from all of us',
-    occasion: 'Milestone',
+    occasion: 'Custom celebration',
     mood: 'nostalgic',
-    tags: ['Milestone', 'Emotional', 'Country'],
-    photo: null,
-    photoAlt: '',
+    tags: ['90 years', 'Emotional', 'Country'],
+    photo: require('../../assets/brand/grandma-porch.jpg'),
+    photoAlt: 'A grandmother laughing on her porch as her granddaughter hugs her',
     tint: 'butter',
     coverName: 'Grandma',
+    wish: 'With love',
     lines: [
       'Sweet tea on the front porch swing',
       'You taught us to bake peach pie',
       'Ninety years, oh sweet Grandma',
       'Still the heart of our family, Grandma',
     ],
-    art: 4,
     audio: require('../../assets/audio/examples/grandma.mp3'),
     sections: [
       {
@@ -619,22 +700,22 @@ const ALL_EXAMPLES: Example[] = [
   },
   {
     id: 'ex7',
-    title: 'Five Alarms and Graduating',
+    title: 'So Proud of You, Leo',
     for: 'For Leo, from Mom',
-    occasion: 'Milestone',
+    occasion: 'Custom celebration',
     mood: 'joyful',
-    tags: ['Milestone', 'Upbeat', 'Pop'],
-    photo: null,
-    photoAlt: '',
+    tags: ['Graduation', 'Upbeat', 'Pop'],
+    photo: require('../../assets/brand/leo-graduation.jpg'),
+    photoAlt: 'A graduate in a cap and gown hugging his proud mother',
     tint: 'mint',
     coverName: 'Leo',
+    wish: 'So proud of you',
     lines: [
       'First day of kindergarten, Leo',
       'Five alarms and still late for the bus',
       'Oh Leo, look how far you came',
       'I am so proud of who you became',
     ],
-    art: 2,
     audio: require('../../assets/audio/examples/leo.mp3'),
     sections: [
       {
@@ -667,7 +748,7 @@ const ALL_EXAMPLES: Example[] = [
     id: 'ex6-india',
     title: 'Ninety Summers',
     for: 'For Nani, from all of us',
-    occasion: 'Milestone',
+    occasion: 'Custom celebration',
     mood: 'nostalgic',
     tags: ['Milestone', 'Emotional', 'Bollywood'],
     photo: null,
@@ -685,5 +766,8 @@ const ALL_EXAMPLES: Example[] = [
 ]
 
 export const EXAMPLES = ALL_EXAMPLES.filter((e) => e.audio && live(e.market) && OCCASIONS.includes(e.occasion))
+// The six on Home, two to a row, in the order of the occasion circles.
+export const HOME_EXAMPLES = ['ex-christmas', 'ex-sandra', 'ex1', 'ex-valentine', 'ex6', 'ex7']
+  .flatMap((id) => EXAMPLES.find((e) => e.id === id) ?? [])
 // The welcome screen's photo and song: a birthday, since that's what Wishly leads with.
 export const HERO_EXAMPLE = ALL_EXAMPLES.find((e) => e.id === 'ex2')!

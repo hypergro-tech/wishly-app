@@ -17,7 +17,7 @@
 // 2. The calendar: Christmas (10 and 18 Dec), Valentine's Day (7 and 11 Feb),
 //    skipped for an occasion they've already made a song for this year.
 // 3. The circle, every 5 days, in turn: an occasion ("Anniversary coming
-//    up?", rotating Birthday, Anniversary, Wedding, Milestone), the
+//    up?", rotating Birthday, Anniversary, custom), the
 //    first-time code (only before they've bought), and "your song is still
 //    waiting" (only with an unfinished song). Each kind comes round every 15
 //    days. Paused around Christmas and Valentine's.
@@ -36,7 +36,7 @@ import { seen } from './once'
 
 const ORDERED = 'wishly:ordered' // placed a song on this phone
 const AT_PAYMENT = 'wishly:at-payment' // reached the payment page with a song filled in
-const OFFER = 'wishly:offer' // the first-time offer, while they can still use it
+const OFFER = 'wishly:offer' // the offer, while they can still use it
 const MADE = 'wishly:made' // occasions they've made a song for, by year
 const DRAFT_KEY = 'wishly:draft' // lib/draft keeps the song being made here
 const KIND = 'reminder'
@@ -63,8 +63,8 @@ export function songOrdered(occasion?: string) {
 // The payment page opened for a filled-in song.
 export const reachedPayment = () => AsyncStorage.setItem(AT_PAYMENT, '1').catch(() => {})
 
-// The first-time offer they can use (wallet.offer), or null once they've bought.
-export function rememberOffer(offer: { code: string; percent: number } | null) {
+// The offer they can use (wallet.offer), or null once it's used or over.
+export function rememberOffer(offer: State['offer']) {
   if (offer) AsyncStorage.setItem(OFFER, JSON.stringify(offer)).catch(() => {})
   else AsyncStorage.removeItem(OFFER).catch(() => {})
 }

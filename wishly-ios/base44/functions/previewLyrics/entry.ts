@@ -18,7 +18,7 @@ import { together } from '../../shared/names.ts'
 import { writeSongLyrics } from '../../shared/song.ts'
 import { songInputs } from '../../shared/songPipeline.ts'
 
-const OCCASIONS = ['Birthday', 'Anniversary', 'Wedding', "Valentine's Day", "Mother's Day", "Father's Day", 'Christmas', 'Milestone', 'Remembrance', 'Just because']
+const OCCASIONS = ['Birthday', 'Anniversary', 'Wedding', "Valentine's Day", "Mother's Day", "Father's Day", 'Christmas', 'New Year', 'Custom celebration', 'Milestone', 'Remembrance', 'Just because']
 
 // Only the parts of the brief the lyrics use, each cut to a sensible length.
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')

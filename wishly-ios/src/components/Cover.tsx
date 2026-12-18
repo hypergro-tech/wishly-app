@@ -1,6 +1,7 @@
-// Song cover art. Example songs use a photo. A buyer's songs take turns
-// through five calm minimalist artworks (no people), with the song title
-// on top; without one, the cover is the title on its occasion's soft colour.
+// Song cover art. Example songs use a photo. A buyer's songs show a photo of
+// people like the ones it's for (`people`, lib/peopleCovers), with the song
+// title on top; older specs can still use the five calm artworks (`art`), and
+// without either the cover is the title on its occasion's soft colour.
 import { Image } from 'expo-image'
 import type { ReactNode } from 'react'
 import { Text, View, type ViewStyle } from 'react-native'
@@ -9,7 +10,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { colors, tint, type, type Tint } from '@/theme'
 import { Spark } from './brand'
 
-export type CoverSpec = { name: string; tint: Tint; photo?: number | null; photoAlt?: string; caption?: string; art?: number }
+export type CoverSpec = { name: string; tint: Tint; photo?: number | null; photoAlt?: string; caption?: string; art?: number; people?: number }
 
 // The five artworks, in the order songs take them. A soft dark fade at the
 // bottom keeps the white title readable on every one.
@@ -41,7 +42,7 @@ export default function Cover({ spec, size, badge, shadow, style }: {
 
   const pad = Math.round(size * 0.08)
   const big = size >= 160
-  const art = spec.art !== undefined ? COVER_ART[spec.art % COVER_ART.length] : null
+  const art = spec.people ?? (spec.art !== undefined ? COVER_ART[spec.art % COVER_ART.length] : null)
   if (art) {
     const ink = '#FFFFFF'
     const glow = 'rgba(0,0,0,0.45)'

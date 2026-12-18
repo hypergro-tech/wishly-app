@@ -101,7 +101,7 @@ export function BigPlay({ playing, onPress, size = 72 }: { playing: boolean; onP
       onPress={() => { tap(); onPress() }}
       style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, backgroundColor: pressed ? colors.coralPressed : colors.coral, alignItems: 'center', justifyContent: 'center' })}
     >
-      <PlayPause playing={playing} size={size * 0.38} color={colors.ink} />
+      <PlayPause playing={playing} size={size * 0.38} color={colors.onAction} />
     </Squish>
   )
 }

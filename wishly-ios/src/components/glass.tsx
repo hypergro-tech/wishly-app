@@ -7,6 +7,7 @@ import { StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEve
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { CHRISTMAS, RED } from '@/lib/season'
 import { colors, type } from '@/theme'
 
 export const hasGlass = isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
@@ -33,14 +34,20 @@ export function ScrollHeader({ title, solid }: { title: string; solid: boolean }
   const insets = useSafeAreaInsets()
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 44 }}>
-      {hasGlass ? (
+      {CHRISTMAS ? (
+        <>
+          {/* The red look's pages paint (and snow on) their own top until they scroll. */}
+          {RED ? null : <View style={{ height: insets.top, backgroundColor: colors.bar }} />}
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bar }, fade(solid)]} />
+        </>
+      ) : hasGlass ? (
         // Glass mustn't be faded with opacity; its own style change animates.
         <GlassView glassEffectStyle={{ style: solid ? 'regular' : 'none', animate: true, animationDuration: 0.25 }} colorScheme="light" style={StyleSheet.absoluteFill} />
       ) : (
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,245,235,0.94)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, fade(solid)]} />
       )}
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 44, alignItems: 'center', justifyContent: 'center' }, fade(solid), { transform: [{ translateY: solid ? 0 : 6 }] }]}>
-        <Text style={[type.bold, { fontSize: 16, color: colors.text }]}>{title}</Text>
+        <Text style={[type.bold, { fontSize: 16, color: colors.onBar }]}>{title}</Text>
       </Animated.View>
     </View>
   )

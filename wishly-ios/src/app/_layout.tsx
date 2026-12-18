@@ -15,7 +15,9 @@ import { listOrders } from '@/api/orders'
 import { useOpenedNotification } from '@/lib/notifications'
 import { songOrdered, startReminders } from '@/lib/reminders'
 import { PlayerProvider } from '@/lib/player'
+import { CHRISTMAS } from '@/lib/season'
 import { SongReadyProvider } from '@/lib/songReady'
+import { TapSparkles } from '@/components/Sparkle'
 import { WalletProvider } from '@/lib/wallet'
 import { colors, type } from '@/theme'
 
@@ -41,7 +43,9 @@ export default function RootLayout() {
             <DraftProvider>
               <PlayerProvider>
                 <SongReadyProvider>
-                  <RootStack />
+                  <TapSparkles>
+                    <RootStack />
+                  </TapSparkles>
                 </SongReadyProvider>
               </PlayerProvider>
             </DraftProvider>
@@ -83,12 +87,12 @@ function RootStack() {
 
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={CHRISTMAS ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerTintColor: colors.text,
-          headerStyle: { backgroundColor: colors.bg },
-          headerTitleStyle: { ...type.bold, fontSize: 16, color: colors.text } as never,
+          headerTintColor: colors.onBar,
+          headerStyle: { backgroundColor: colors.bar },
+          headerTitleStyle: { ...type.bold, fontSize: 16, color: colors.onBar } as never,
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.bg },
@@ -96,6 +100,7 @@ function RootStack() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="review" options={{ title: 'Review' }} />
+        <Stack.Screen name="songs" options={{ title: 'My songs' }} />
         <Stack.Screen name="song/[id]" options={{ title: 'Your song' }} />
         {/* The player draws its own rise, fall and swipe to close. */}
         <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: 'none', headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />

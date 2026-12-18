@@ -47,6 +47,8 @@ const OCCASION_LINES: Record<string, string> = {
   "Mother's Day": 'Everything I am began with you',
   "Father's Day": 'Everything I am began with you',
   Christmas: 'The best thing under any tree is you',
+  'New Year': 'A whole new year, and I get to spend it knowing you',
+  'Custom celebration': 'Today is yours, and I’m so glad I’m here',
   Milestone: 'Look how far you’ve come, look at you go',
   Remembrance: 'You’re still here in every song I know',
   'Just because': 'No reason, no occasion, only you',

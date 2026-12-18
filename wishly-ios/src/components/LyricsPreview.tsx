@@ -73,7 +73,7 @@ export function LyricsPreview({ brief, name, allowed, onPreview, onFailed }: {
         <Button
           label={`Write ${name}’s lyrics`}
           trackAs="Write the lyrics"
-          icon={<Spark size={18} color={colors.ink} />}
+          icon={<Spark size={18} color={colors.onAction} />}
           disabled={!allowed}
           onPress={() => write(0)}
           style={{ marginTop: 4 }}

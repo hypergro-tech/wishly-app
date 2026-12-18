@@ -3,7 +3,7 @@
 // same keys, without using Base44). Keep it free of Base44 calls.
 
 import { listen, sing, suggestSpellings, vocalStart, writeLyrics } from './ai.ts'
-import { hasWish, honourees, isTricky, plainName, singable, testedSpelling, wishLine } from './names.ts'
+import { hasWish, honourees, isTricky, plainName, singable, takesNote, testedSpelling, wishLine } from './names.ts'
 
 export const MAX_TRIES = 3
 const LISTENS = 3
@@ -114,8 +114,8 @@ function withWish(song: any, occasion: string, names: string[]) {
 export async function writeSongLyrics(order: Order, keys: Keys, lyrics: { prompt: string; schema: object }) {
   const names = honourees(order.recipient).map((p) => p.name)
   const occasion = order.occasion || ''
-  // What a milestone celebrates, if the buyer said ("Promotion").
-  const note = occasion === 'Milestone' ? (order.occasion_note || '').trim() : ''
+  // What a custom celebration or milestone celebrates, if the buyer said ("Promotion").
+  const note = takesNote(occasion) ? (order.occasion_note || '').trim() : ''
   // The buyer's own line for a couple's or Christmas song, if they gave one.
   const line = names.length > 1 || occasion === 'Christmas' ? (order.song_line || '').trim() : ''
   let written = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini)
@@ -241,7 +241,7 @@ export function songPrompt(order: Order, spelling: string | string[]) {
   // anyone sang (15 Nov 2026). The singing starts with the first verse.
   const lyrics = `${sung}\n\n[Fade Out]\n[End]`
   const { mood, genre, voice } = order.music || {}
-  const occasion = (order.occasion || 'celebration').toLowerCase()
+  const occasion = (order.occasion === 'Custom celebration' ? 'celebration' : order.occasion || 'celebration').toLowerCase()
   // A plain style line, then the lyrics. Wording like "a song for Birthday, a
   // personal gift" made Lyria refuse whole songs, even for Emily (30 Oct 2026).
   // Orders since 6 Nov 2026 carry sound tags (soundMapper.ts).

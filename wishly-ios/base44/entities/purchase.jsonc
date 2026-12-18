@@ -21,7 +21,9 @@
     "expires_at": { "type": ["string", "null"] },
     "revoked": { "type": "boolean", "default": false },
     // One song: the order it paid for, once used.
-    "used_by_order": { "type": ["string", "null"] }
+    "used_by_order": { "type": ["string", "null"] },
+    // Bought with an App Store offer code (each works once per person).
+    "with_code": { "type": "boolean", "default": false }
   },
   "required": ["transaction_id", "product_id", "kind", "buyer"],
   "rls": {

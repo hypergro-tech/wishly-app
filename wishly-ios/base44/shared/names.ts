@@ -74,10 +74,16 @@ const WISHES: Record<string, { say: (who: string) => string; heard: RegExp }> = 
   Birthday: { say: (who) => `Happy birthday, ${who}`, heard: /happy\s+birthday/i },
   Anniversary: { say: (who) => `Happy anniversary, ${who}`, heard: /happy\s+anniversary/i },
   Milestone: { say: (who) => `Here’s to you, ${who}`, heard: /here[’']?s\s+to\s+you/i },
+  'Custom celebration': { say: (who) => `Here’s to you, ${who}`, heard: /here[’']?s\s+to\s+you/i },
+  'New Year': { say: (who) => `Happy New Year, ${who}`, heard: /happy\s+new\s+year/i },
   Christmas: { say: (who) => `Merry Christmas, ${who}`, heard: /merry\s+christmas/i },
   Wedding: { say: (who) => `Congratulations, ${who}`, heard: /congratulations/i },
   "Valentine's Day": { say: (who) => `Happy Valentine’s Day, ${who}`, heard: /happy\s+valentine/i },
 }
+
+// Occasions where the buyer says what's being celebrated (the app's takesNote).
+// Milestone is from apps before 18 Dec 2026.
+export const takesNote = (occasion: string) => occasion === 'Custom celebration' || occasion === 'Milestone'
 
 export const wishLine = (occasion: string, who: string): string | null => WISHES[occasion]?.say(who) ?? null
 

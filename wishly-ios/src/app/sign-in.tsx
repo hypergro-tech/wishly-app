@@ -11,6 +11,7 @@ import { isBase44 } from '@/api/base44Client'
 import { AuthError, useSession, type Provider } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
+import { peopleCover } from '@/lib/peopleCovers'
 import { AppleIcon, BackIcon, EmailIcon } from '@/components/icons'
 import { Squish } from '@/components/motion'
 import { Body, Button, Field, IconButton, success, tap } from '@/components/ui'
@@ -127,7 +128,7 @@ export default function SignIn() {
           <Animated.View key="choose" entering={slide}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               {name ? (
-                <Cover spec={{ name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac' }} size={52} />
+                <Cover spec={{ name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac', people: draft.occasion ? peopleCover(draft.occasion, draft.recipient.relationship) : undefined }} size={52} />
               ) : (
                 <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
                   <Spark size={26} />

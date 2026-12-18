@@ -1,49 +1,44 @@
-// The first-time offer, shown on every main screen while it's theirs to use
-// (Kakuli, 28 Nov 2026: big and colourful, like a shop's "30% off" card,
-// no claim button). The code is used on the payment page.
-// - OfferCard: Home's large coupon.
-// - OfferStrip: the same coupon, smaller, for Create, Review, My songs and Profile.
-// Both show nothing once the offer is off or they've bought (wallet.offer).
+// The offer, while it's theirs to use (wallet.offer, set in
+// base44/shared/offer.ts). At Christmas Home shows it in the gift banner at
+// the top (components/Season).
+// - OfferCard: Home's card the rest of the year.
+// - OfferStrip: a small coupon for Create, Review and the payment page.
 import { Image } from 'expo-image'
-import { router } from 'expo-router'
-import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 
 import { Squish } from '@/components/motion'
 import { tap } from '@/components/ui'
-import { useWallet, type Offer } from '@/lib/wallet'
+import { CHRISTMAS, RED } from '@/lib/season'
+import { startSong } from '@/lib/startSong'
+import { useWallet } from '@/lib/wallet'
 import { colors, shade, type } from '@/theme'
 
 // The gift and cake from assets/brand/gift-objects.jpg, lifted off their background.
 const GIFT = require('../../assets/brand/offer-gift.png')
+export const CHRISTMAS_GIFTS = RED ? require('../../assets/season/red-gift.jpg') : require('../../assets/season/christmas-gifts.jpg')
 
-// The web preview has no App Store, so no offer: EXPO_PUBLIC_OFFER_PREVIEW=1
-// shows a sample there, to check the design.
-const SAMPLE: Offer | null = Platform.OS === 'web' && process.env.EXPO_PUBLIC_OFFER_PREVIEW === '1' ? { code: 'WELCOME5', percent: 5 } : null
-
-function useOffer() {
-  return useWallet().offer ?? SAMPLE
-}
-
-// The coupon look (her pick of five, 28 Nov 2026): the gift and cake on teal,
-// a dashed tear line with notches, the offer on butter.
-function Tag({ code, bg, color }: { code: string; bg: string; color: string }) {
+// The code on a ticket with a dashed edge: red, or cream on the red Home.
+export function CodeTag({ code, size = 15, tone = 'red', style }: { code: string; size?: number; tone?: 'red' | 'cream'; style?: StyleProp<ViewStyle> }) {
+  const cream = tone === 'cream'
   return (
-    <View style={{ paddingVertical: 4, paddingHorizontal: 9, borderRadius: 7, backgroundColor: bg }}>
-      <Text style={[type.bold, { fontSize: 15, letterSpacing: 0.6, color }]}>{code}</Text>
+    <View style={[{ borderRadius: 9, padding: 3, backgroundColor: cream ? colors.onPage : colors.coral }, style]}>
+      <View style={{ borderRadius: 6, borderWidth: 1, borderStyle: 'dashed', borderColor: cream ? '#B98A34' : colors.onAction, paddingVertical: size * 0.3, paddingHorizontal: size * 0.6 }}>
+        <Text maxFontSizeMultiplier={1.1} style={[type.bold, { fontSize: size, letterSpacing: 0.8, color: cream ? colors.page : colors.onAction }]}>{code}</Text>
+      </View>
     </View>
   )
 }
 
 export function OfferCard({ style }: { style?: ViewStyle }) {
-  const offer = useOffer()
-  if (!offer) return null
+  const { offer } = useWallet()
+  if (!offer || CHRISTMAS) return null
   const notch = { position: 'absolute' as const, left: 132, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg }
   return (
     <Squish ph-label="Offer card"
       accessibilityRole="button"
-      accessibilityLabel={`First song ${offer.percent}% off with code ${offer.code}. Start a song.`}
+      accessibilityLabel={`${offer.percent}% off your song with code ${offer.code}. Start a song.`}
       to={0.98}
-      onPress={() => { tap(); router.navigate('/create') }}
+      onPress={() => { tap(); startSong() }}
       style={StyleSheet.flatten([{ marginTop: 18, height: 156, borderRadius: 24, backgroundColor: colors.butter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, style])}
     >
       <View style={{ width: 143, height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.teal }}>
@@ -53,44 +48,31 @@ export function OfferCard({ style }: { style?: ViewStyle }) {
       <View style={[notch, { top: -11 }]} />
       <View style={[notch, { bottom: -11 }]} />
       <View style={{ flex: 1, paddingHorizontal: 16 }}>
-        <Text style={[type.bold, { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: colors.ink }]}>First song</Text>
+        <Text style={[type.bold, { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: colors.ink }]}>Your song</Text>
         <Text style={[type.bold, { marginTop: 2, fontSize: 40, lineHeight: 44, letterSpacing: -1, color: colors.ink }]}>{offer.percent}% OFF</Text>
-        <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Tag code={offer.code} bg={colors.coral} color={colors.ink} /></View>
+        <CodeTag code={offer.code} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
       </View>
     </Squish>
   )
 }
 
-export function OfferStrip({ style, startsSong = false }: { style?: ViewStyle; startsSong?: boolean }) {
-  const offer = useOffer()
+export function OfferStrip({ style }: { style?: ViewStyle }) {
+  const { offer } = useWallet()
   if (!offer) return null
-  // A small coupon, like Home's card: the gift on teal, a dashed tear line, the offer on butter.
-  const box = StyleSheet.flatten([{ marginTop: 18, height: 76, borderRadius: 18, backgroundColor: colors.butter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' } as ViewStyle, style])
-  const label = `${offer.percent}% off your first song with code ${offer.code}${startsSong ? '. Start a song.' : ', used when you pay.'}`
-  const notch = { position: 'absolute' as const, left: 67, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.bg }
-  const body = (
-    <>
-      <View style={{ width: 75, height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.teal }}>
-        <Image source={GIFT} contentFit="contain" style={{ width: 54, height: 62 }} accessibilityIgnoresInvertColors />
-      </View>
-      <View style={{ height: '70%', borderLeftWidth: 2, borderStyle: 'dashed', borderColor: shade(0.35) }} />
-      <View style={[notch, { top: -8 }]} />
-      <View style={[notch, { bottom: -8 }]} />
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${offer.percent}% off your song with code ${offer.code}, used when you pay.`}
+      style={[{ height: 84, borderRadius: 18, backgroundColor: CHRISTMAS ? colors.surface : colors.butter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, style]}
+    >
+      <Image source={CHRISTMAS ? CHRISTMAS_GIFTS : GIFT} contentFit={CHRISTMAS ? 'cover' : 'contain'} style={{ width: 84, height: 84, backgroundColor: colors.teal }} accessibilityIgnoresInvertColors />
       <View style={{ flex: 1, paddingHorizontal: 14 }}>
-        <Text style={[type.bold, { fontSize: 17, color: colors.ink }]}>{offer.percent}% off your first song</Text>
-        <View style={{ marginTop: 5, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[type.heading, { fontSize: 18, color: colors.ink }]}>{offer.percent}% off your song</Text>
+        <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={[type.regular, { fontSize: 13, color: colors.ink }]}>Use code</Text>
-          <View style={{ paddingVertical: 2, paddingHorizontal: 6, borderRadius: 6, backgroundColor: colors.coral }}>
-            <Text style={[type.bold, { fontSize: 12, letterSpacing: 0.6, color: colors.ink }]}>{offer.code}</Text>
-          </View>
+          <CodeTag code={offer.code} size={12} />
         </View>
       </View>
-    </>
-  )
-  if (!startsSong) return <View accessible accessibilityLabel={label} style={box}>{body}</View>
-  return (
-    <Squish ph-label="Offer strip" accessibilityRole="button" accessibilityLabel={label} to={0.98} onPress={() => { tap(); router.navigate('/create') }} style={box}>
-      {body}
-    </Squish>
+    </View>
   )
 }

@@ -9,44 +9,52 @@ import { usePlayer } from '@/lib/player'
 import { colors, type, shade } from '@/theme'
 import Cover from './Cover'
 import { Glass } from './glass'
-import { HomeIcon, PlusIcon, ProfileIcon, SongsIcon } from './icons'
+import { HomeIcon, PlusIcon, ProfileIcon } from './icons'
 import { PlayPause, Squish } from './motion'
 import { SongFeedback } from './SongFeedback'
 import { IconButton, tap } from './ui'
+
+const RAISE = 18 // how far Create stands above the bar
 
 // Floats over the screens, so songs scroll and blur beneath it. Screens leave
 // room for it with useBottomTabBarHeight().
 export default function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const reportHeight = useContext(BottomTabBarHeightCallbackContext)
   return (
-    <View onLayout={(e) => reportHeight?.(e.nativeEvent.layout.height)} style={styles.float}>
+    <View pointerEvents="box-none" onLayout={(e) => reportHeight?.(e.nativeEvent.layout.height)} style={styles.float}>
       <MiniPlayer />
-      <Glass style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        {state.routes.map((route, i) => {
-          const active = state.index === i
-          const go = () => { tap(); if (!active) navigateToTab(route.key) }
-          return <Tab key={route.key} name={route.name} active={active} onPress={go} />
-        })}
-      </Glass>
+      {/* The green Create button stands up out of the bar, so it's drawn over
+          the glass, not in it (Kakuli, 18 Dec 2026). */}
+      <View pointerEvents="box-none" style={{ paddingTop: RAISE }}>
+        <Glass style={[styles.bar, { height: 58 + Math.max(insets.bottom, 10) }]} />
+        <View pointerEvents="none" style={[styles.fill, { backgroundColor: colors.tabBar }]} />
+        <View pointerEvents="box-none" style={styles.tabs}>
+          {state.routes.map((route, i) => {
+            const active = state.index === i
+            const go = () => { tap(); if (!active) navigateToTab(route.key) }
+            return <Tab key={route.key} name={route.name} active={active} onPress={go} />
+          })}
+        </View>
+      </View>
     </View>
   )
 }
 
-const LABELS: Record<string, string> = { index: 'Home', songs: 'My songs', profile: 'Profile' }
+const LABELS: Record<string, string> = { index: 'Home', profile: 'Profile' }
 
 function Tab({ name, active, onPress }: { name: string; active: boolean; onPress: () => void }) {
   const pop = usePop(active, 0.78) // the icon bounces when chosen
   const color = active ? colors.text : colors.muted
   if (name === 'create') {
     return (
-      <Squish ph-label="Tab: Create" accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel="Create" to={0.9} onPress={onPress} style={styles.item}>
-        <Animated.View style={[styles.create, pop]}><PlusIcon /></Animated.View>
+      <Squish ph-label="Tab: Create" accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel="Create" to={0.9} onPress={onPress} style={styles.createItem}>
+        <Animated.View style={[styles.create, pop]}><PlusIcon size={28} color="#FFFFFF" /></Animated.View>
         <Text style={[type.bold, styles.label, { color }]}>Create</Text>
       </Squish>
     )
   }
   const label = LABELS[name]
-  const Icon = name === 'index' ? HomeIcon : name === 'songs' ? SongsIcon : ProfileIcon
+  const Icon = name === 'index' ? HomeIcon : ProfileIcon
   return (
     <Pressable ph-label={`Tab: ${label}`} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={label} onPress={onPress} style={styles.item}>
       <Animated.View style={pop}>
@@ -71,6 +79,8 @@ function MiniPlayer() {
   return (
     <Animated.View entering={rise(0, 48)} style={styles.lift}>
       <Glass style={styles.mini} fallback={colors.raised}>
+        {/* Nearly solid, so a button's words beneath don't mix with the song's name. */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.92)' }]} />
         <Pressable ph-label="Open player"
           accessibilityRole="button"
           accessibilityLabel={`Now playing: ${track.title}. Open player`}
@@ -97,13 +107,29 @@ function MiniPlayer() {
 
 const styles = StyleSheet.create({
   float: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  bar: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  item: { width: 84, alignItems: 'center', gap: 4, paddingVertical: 2 },
+  bar: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  fill: { position: 'absolute', left: 0, right: 0, top: RAISE, bottom: 0 },
+  tabs: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', justifyContent: 'space-around' },
+  item: { width: 96, alignItems: 'center', gap: 4, marginTop: RAISE, paddingTop: 10, paddingBottom: 2 },
+  createItem: { width: 96, alignItems: 'center', gap: 4 },
   label: { fontSize: 11 },
-  create: { width: 48, height: 32, borderRadius: 11, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center', marginBottom: -1 },
+  create: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 3,
+    borderColor: colors.bg,
+    backgroundColor: colors.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0B5A33',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
   lift: {
     marginHorizontal: 10,
-    marginBottom: 8,
+    marginBottom: 2,
     borderRadius: 16,
     shadowColor: '#5A2A1A',
     shadowOpacity: 0.14,

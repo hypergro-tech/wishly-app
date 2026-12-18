@@ -22,7 +22,7 @@ export const say = (text: string) => {
 // Text
 
 export function Title({ children, size = 30, style }: { children: ReactNode; size?: number; style?: TextStyle }) {
-  return <Text accessibilityRole="header" style={[type.bold, { fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -size * 0.02, color: colors.text }, style]}>{children}</Text>
+  return <Text accessibilityRole="header" style={[type.heading, { fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -size * 0.02, color: colors.text }, style]}>{children}</Text>
 }
 
 export function Body({ children, muted, size = 15, style }: { children: ReactNode; muted?: boolean; size?: number; style?: TextStyle }) {
@@ -43,9 +43,10 @@ export function Label({ children }: { children: ReactNode }) {
 
 // Buttons
 
-type Variant = 'primary' | 'light' | 'ghost'
+type Variant = 'primary' | 'home' | 'light' | 'ghost'
 const BUTTON: Record<Variant, { bg: string; pressed: string; fg: string; border?: string }> = {
-  primary: { bg: colors.coral, pressed: colors.coralPressed, fg: colors.ink }, // deep teal on coral
+  primary: { bg: colors.coral, pressed: colors.coralPressed, fg: colors.onAction },
+  home: { bg: colors.cta, pressed: colors.ctaPressed, fg: colors.onCta }, // Home's main button
   light: { bg: colors.surface, pressed: '#F2ECE6', fg: colors.ink },
   ghost: { bg: 'transparent', pressed: colors.fill, fg: colors.text, border: shade(0.28) },
 }
@@ -158,10 +159,10 @@ export function Pill({ label, selected, onPress, dashed }: { label: string; sele
 const fillChange = { transitionProperty: ['backgroundColor', 'borderColor'], transitionDuration: 180 }
 const inkChange = { transitionProperty: 'color', transitionDuration: 180 } as const
 
-export function Pills({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
+export function Pills({ options, value, onChange, labels }: { options: string[]; value: string; onChange: (v: string) => void; labels?: Record<string, string> }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map((o) => <Pill key={o} label={o} selected={value === o} onPress={() => onChange(o)} />)}
+      {options.map((o) => <Pill key={o} label={labels?.[o] ?? o} selected={value === o} onPress={() => onChange(o)} />)}
     </View>
   )
 }

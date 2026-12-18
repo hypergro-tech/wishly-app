@@ -37,6 +37,7 @@ export type Transaction = {
   revocationDate?: number
   environment: 'Sandbox' | 'Production' | 'Xcode'
   appAccountToken?: string
+  offerType?: number // 3: bought with an offer code
   type: string
 }
 

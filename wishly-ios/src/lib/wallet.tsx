@@ -1,5 +1,6 @@
 // What the buyer has paid for, and how many songs they can make right now:
-// the songs left in this month of their plan, plus any single songs bought.
+// the single songs bought, plus the songs left in this month of a plan for
+// anyone who still has one (plans stopped being sold on 18 Dec 2026).
 //
 // On an iPhone with the App Store products available, purchases go through
 // Apple (StoreKit 2, via expo-iap). Each purchase is sent to the backend
@@ -19,7 +20,7 @@ import { AppState, Platform } from 'react-native'
 import { b44, realSongs } from '@/api/base44Client'
 import { adPurchase } from '@/lib/adEvents'
 import { useSession } from '@/api/session'
-import { CURRENCY, PLANS, SONGS_PER_MONTH, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
+import { CURRENCY, SONGS_PER_MONTH, formatPrice, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
 import { rememberOffer } from '@/lib/reminders'
 
@@ -29,7 +30,6 @@ const IAP: typeof import('expo-iap') | null = Platform.OS === 'ios' ? (() => { t
 type StorePurchase = import('expo-iap').Purchase
 
 const SONG_SKU = planById('song').productId
-const PLAN_SKUS = PLANS.filter((p) => p.per).map((p) => p.productId)
 
 // The backend's count (base44/shared/credits.ts).
 type Credits = {
@@ -39,13 +39,16 @@ type Credits = {
   singles: number
   songs_left: number
   bought_before?: boolean
-  // The first-time discount to show (base44/shared/offer.ts), or null.
+  // The discount to show (base44/shared/offer.ts), or null.
   offer?: Offer | null
 }
 
-// One song: an App Store offer code for people who have never bought.
-// Monthly and yearly: Apple's introductory price for new subscribers.
-export type Offer = { code: string; percent: number }
+// An App Store offer code for one song. `ends` is when it stops (an ISO time).
+export type Offer = { code: string; percent: number; ends?: string }
+
+// Testing without the App Store (the simulator, the web preview): the offer as
+// buyers will see it, to check the design. Never in the released app.
+const SAMPLE: Offer | null = __DEV__ ? { code: 'CHRISTMAS50', percent: 50 } : null
 
 // Thrown when the buyer closes Apple's sheet: not an error to show.
 export class PurchaseCancelled extends Error {}
@@ -92,7 +95,7 @@ type Wallet = {
   singles: number
   songsLeft: number
   refillsOn: Date | null
-  buy: (id: PlanId) => Promise<void>
+  buy: () => Promise<void> // one song
   restore: () => Promise<boolean>
   spendSong: () => Promise<void>
   resetTest: () => Promise<void>
@@ -105,11 +108,11 @@ type Wallet = {
   // What Apple charges for it in the buyer's App Store country (pounds in
   // the UK, rupees in India…); the US price until the store answers.
   price: (id: PlanId) => Price
-  // The first-time discount, while it's on and they've never bought.
+  // The discount, while it's on and they haven't used it.
   offer: Offer | null
-  // A plan's first-period price for this buyer ("$36.99"), when Apple has an
-  // introductory offer and they've never subscribed; else null.
-  introPrice: (id: PlanId) => string | null
+  // What the song costs with the code ("$2"), or null where Apple's own
+  // rounding could make it differ a little from this sum.
+  offerPrice: string | null
   // One song with the offer code: copies the code, opens Apple's code sheet,
   // and resolves once the song is paid for.
   redeemSong: () => Promise<void>
@@ -122,7 +125,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   // Apple's store: on once the products load. Credits come from the backend.
   const [storeOn, setStoreOn] = useState(false)
   const [prices, setPrices] = useState<Partial<Record<PlanId, Price>>>({})
-  const [intro, setIntro] = useState<Partial<Record<PlanId, string>>>({})
   const [credits, setCredits] = useState<Credits | null>(null)
   const pending = useRef<{ sku: string; resolve: () => void; reject: (e: unknown) => void } | null>(null)
   const userRef = useRef(user)
@@ -182,31 +184,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     ;(async () => {
       try {
         await IAP.initConnection()
-        const [songs, plans] = await Promise.all([
-          IAP.fetchProducts({ skus: [SONG_SKU], type: 'in-app' }),
-          IAP.fetchProducts({ skus: PLAN_SKUS, type: 'subs' }),
-        ])
-        if (live) setStoreOn(Boolean(songs?.length && plans?.length))
+        const songs = await IAP.fetchProducts({ skus: [SONG_SKU], type: 'in-app' })
+        if (live) setStoreOn(Boolean(songs?.length))
         // Each country's own price, as Apple shows it on its payment sheet.
-        const found = [...(songs ?? []), ...(plans ?? [])] as { id: string; displayPrice?: string; price?: number | null; currency?: string }[]
-        const local: Partial<Record<PlanId, Price>> = {}
-        for (const p of PLANS) {
-          const s = found.find((x) => x.id === p.productId)
-          if (s?.displayPrice) local[p.id] = { amount: typeof s.price === 'number' ? s.price : null, currency: s.currency || CURRENCY, label: s.displayPrice }
-        }
-        if (live) setPrices(local)
-        // Introductory prices, for buyers Apple says can still have one.
-        const intros: Partial<Record<PlanId, string>> = {}
-        for (const p of PLANS.filter((x) => x.per)) {
-          const s = (plans ?? []).find((x) => x.id === p.productId) as { subscriptionGroupIdIOS?: string | null; subscriptionOffers?: { type: string; displayPrice: string }[] | null } | undefined
-          const offer = s?.subscriptionOffers?.find((o) => o.type === 'introductory')
-          if (!offer?.displayPrice || !s?.subscriptionGroupIdIOS) continue
-          const eligible = await IAP.isEligibleForIntroOfferIOS(s.subscriptionGroupIdIOS).catch(() => false)
-          if (eligible) intros[p.id] = offer.displayPrice
-        }
-        if (live) setIntro(intros)
+        const song = (songs ?? []).find((x) => x.id === SONG_SKU) as { displayPrice?: string; price?: number | null; currency?: string } | undefined
+        if (live && song?.displayPrice) setPrices({ song: { amount: typeof song.price === 'number' ? song.price : null, currency: song.currency || CURRENCY, label: song.displayPrice } })
       } catch {
-        if (live) setStoreOn(false) // No products yet: test purchases instead.
+        if (live) setStoreOn(false) // No product yet: test purchases instead.
       }
     })()
     return () => { live = false; updated.remove(); failed.remove() }
@@ -228,22 +212,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(KEY, JSON.stringify(next))
   }
 
-  async function buy(id: PlanId) {
+  async function buy() {
     if (storeOn && IAP) {
       if (!userRef.current) throw new SignInFirst('Sign in first')
-      const sku = planById(id).productId
-      const done = new Promise<void>((resolve, reject) => { pending.current = { sku, resolve, reject } })
-      await IAP.requestPurchase({ request: { apple: { sku } }, type: id === 'song' ? 'in-app' : 'subs' })
+      const done = new Promise<void>((resolve, reject) => { pending.current = { sku: SONG_SKU, resolve, reject } })
+      await IAP.requestPurchase({ request: { apple: { sku: SONG_SKU } }, type: 'in-app' })
       await done
-      adPurchase(id, prices[id] ?? usPrice(id)) // Apple confirmed it and the backend recorded it.
+      adPurchase('song', prices.song ?? usPrice('song')) // Apple confirmed it and the backend recorded it.
       return
     }
     if (launched) throw new Error('The App Store isn’t available right now')
     await wait(900) // stands in for Apple's purchase sheet
-    const w = latest.current
-    if (id === 'song') return save({ ...w, singles: w.singles + 1 })
-    // A new or changed plan starts a fresh month of songs today.
-    await save({ ...w, plan: { id, since: new Date().toISOString() }, used: { month: 0, count: 0 } })
+    await save({ ...latest.current, singles: latest.current.singles + 1 })
   }
 
   // One song with the offer code. Apple's code sheet only sometimes says what
@@ -267,7 +247,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const next = await call('getCredits').catch(() => null)
     if (next) setCredits(next)
     if ((next?.songs_left ?? 0) <= before && !arrived) throw new PurchaseCancelled()
-    adPurchase('song', prices.song ?? usPrice('song'))
+    const full = prices.song ?? usPrice('song')
+    adPurchase('song', { ...full, amount: full.amount == null ? null : Math.round(full.amount * (100 - offer.percent)) / 100 })
   }
 
   // Apple asks for a way to get back what was bought on another device or
@@ -300,9 +281,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     throw new Error('No songs left')
   }
 
-  // The reminders mention the first-time code only while it's theirs to use.
+  // The reminders mention the code only while it's theirs to use.
   const offerNow = storeOn && credits?.required === true ? credits.offer ?? null : null
-  const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}` : ''
+  const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}:${offerNow.ends ?? ''}` : ''
   useEffect(() => {
     if (credits) rememberOffer(offerNow)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,6 +292,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const left = planSongsLeft(saved)
   const launched = credits?.required === true
   const real = storeOn && credits
+  const offer = real && launched ? credits.offer ?? null : SAMPLE
+  const songPrice = prices.song ?? usPrice('song')
   const value: Wallet = {
     ready,
     plan: real ? (credits.plan ? { id: credits.plan.id, since: credits.plan.since } : null) : saved.plan,
@@ -332,8 +315,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       fn?.()
     },
     price: (id) => prices[id] ?? usPrice(id),
-    offer: real && launched ? credits.offer ?? null : null,
-    introPrice: (id) => (real && launched && credits.offer ? intro[id] ?? null : null),
+    offer,
+    offerPrice: offer && songPrice.amount != null && songPrice.currency === CURRENCY ? formatPrice(Math.round(songPrice.amount * (100 - offer.percent)) / 100) : null,
     redeemSong,
   }
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>

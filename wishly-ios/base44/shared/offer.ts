@@ -1,17 +1,24 @@
-// The first-time offer the app shows (Kakuli, 28 Nov 2026): a banner at the
-// top of Home, the payment page and the reminders. Change or switch it off
-// here and run `base44 functions deploy`; the app reads it through getCredits,
-// so no app update is needed.
+// The offer the app shows: at the top of Home, on Create and Review, on the
+// payment page and in the reminders. Change it here and run
+// `base44 functions deploy`; the app reads it through getCredits, so no app
+// update is needed.
 //
-// The discounts themselves are set up in App Store Connect:
-// - One song: an offer code named `code`, for customers who have never bought.
-// - Monthly and yearly: an introductory offer (first period at the lower
-//   price), which Apple gives only to people who have never subscribed.
-export const WELCOME_OFFER = {
-  on: true, // the offers are live in App Store Connect (28 Nov 2026)
-  code: 'WELCOME5',
-  percent: 5,
+// CHRISTMAS50 (Kakuli, 18 Dec 2026): half price on a song until Christmas, for
+// everyone, once each (Apple lets one person use a code once). The discount
+// itself is an offer code in App Store Connect with this same name, for the
+// one-song product, at half the price. WELCOME5 (5% off a first song) ended
+// with the $4 price.
+export const OFFER = {
+  on: true,
+  code: 'CHRISTMAS50',
+  percent: 50,
+  starts: '2026-12-18T00:00:00Z',
+  ends: '2026-12-26T12:00:00Z', // Christmas Day is over in every US time zone
 }
 
-export const offerFor = (boughtBefore: boolean) =>
-  WELCOME_OFFER.on && !boughtBefore ? { code: WELCOME_OFFER.code, percent: WELCOME_OFFER.percent } : null
+// Null once it's over, or once they've used the code.
+export function offerFor(purchases: { with_code?: boolean; purchased_at: string }[], now = new Date()) {
+  if (!OFFER.on || now >= new Date(OFFER.ends)) return null
+  if (purchases.some((p) => p.with_code && p.purchased_at >= OFFER.starts)) return null
+  return { code: OFFER.code, percent: OFFER.percent, ends: OFFER.ends }
+}

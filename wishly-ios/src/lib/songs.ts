@@ -5,6 +5,7 @@ import type { CoverSpec } from '@/components/Cover'
 import { colors, shade } from '@/theme'
 import { MOODS, OCCASION_TONES, formatDate } from './catalog'
 import { coverIndex, together } from './names'
+import { peopleCover } from './peopleCovers'
 import type { Track } from './player'
 
 // Who the song is for, as shown: "Rebel", or "Rebel & George" for an anniversary couple.
@@ -18,13 +19,14 @@ export const orderCover = (o: Order): CoverSpec => ({
   caption: `for ${forWhom(o)}`,
   // Songs made before covers were numbered get one picked from their id.
   art: coverIndex(o),
+  people: peopleCover(o.occasion, o.recipient.relationship),
 })
 
 
 export function statusChip(o: Order): { label: string; bg: string; fg: string } {
   switch (o.status) {
     case 'ready_for_review':
-      return { label: 'Ready to listen and check', bg: colors.coral, fg: colors.ink }
+      return { label: 'Ready to listen and check', bg: colors.coral, fg: colors.onAction }
     case 'in_production':
       return { label: 'Writing…', bg: shade(0.1), fg: colors.text }
     case 'correction_requested':

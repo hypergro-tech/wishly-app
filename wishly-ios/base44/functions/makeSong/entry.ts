@@ -136,13 +136,15 @@ async function tellBuyer(admin: any, order: Order) {
     return
   }
   const name = order.recipient?.name ? together(order.recipient) : 'their'
+  const xmas = Date.now() < Date.UTC(2026, 11, 26, 12) && Date.now() >= Date.UTC(2026, 11, 1)
   const res = await fetch('https://exp.host/--/api/v2/push/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       to,
-      title: (order.song_version || 1) > 1 ? `${name}’s new version is ready` : `${name}’s song is ready`,
-      body: 'Tap to listen and check every name.',
+      // A playful Christmas push until the end of Christmas Day (Kakuli, 18 Dec 2026).
+      title: (order.song_version || 1) > 1 ? `${name}’s new version is ready` : xmas ? `🎁 ${name}’s song is ready` : `${name}’s song is ready`,
+      body: xmas ? 'Unwrap it, and check every name.' : 'Tap to listen and check every name.',
       sound: 'default',
       data: { url: `/song/${order.id}` },
     }),
