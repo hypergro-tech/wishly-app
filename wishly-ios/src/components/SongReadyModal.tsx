@@ -58,13 +58,13 @@ export function SongReadyModal({ order, onClose }: { order: Order | null; onClos
           >
             <Text accessibilityRole="header" style={[type.bold, { fontSize: 24, letterSpacing: -0.4, color: colors.text, textAlign: 'center' }]}>Your Song is Ready! 🎉</Text>
             <View style={{ marginTop: 18, alignItems: 'center' }}>
-              <Cover spec={orderCover(order)} size={156} shadow badge={<Chip label="♪ New song" bg={colors.coral} />} />
+              <Cover spec={orderCover(order)} size={156} shadow badge={<Chip label="♪ New song" bg={colors.coral} fg={colors.onAction} />} />
             </View>
             <Text numberOfLines={2} style={[type.bold, { marginTop: 16, fontSize: 19, color: colors.text, textAlign: 'center' }]}>{songTitle(order)}</Text>
             <Body muted size={14} style={{ marginTop: 4, textAlign: 'center' }}>A song for {forWhom(order)}</Body>
             <Button
               label={now.playing ? 'Pause' : 'Quick play'}
-              icon={<PlayPause playing={now.playing} size={18} color={colors.ink} />}
+              icon={<PlayPause playing={now.playing} size={18} color={colors.onAction} />}
               onPress={quickPlay}
               style={{ marginTop: 20, alignSelf: 'stretch' }}
             />

@@ -8,11 +8,13 @@ import { placeOrder, rememberPushToken } from '@/api/orders'
 import { useSession, type User } from '@/api/session'
 import { Spark } from '@/components/brand'
 import Cover from '@/components/Cover'
+import { peopleCover } from '@/lib/peopleCovers'
 import { LyricsPreview } from '@/components/LyricsPreview'
 import { Needed, useJump, warn, type Pointing } from '@/components/Needed'
 import { OfferStrip } from '@/components/Offer'
+import { GARLAND_DROP, Garland } from '@/components/Season'
 import { Accent, Body, Button, Card, CheckCircle, Footer, SpeakPill, success, tap } from '@/components/ui'
-import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesSongLine } from '@/lib/catalog'
+import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesNote, takesSongLine } from '@/lib/catalog'
 import { filledMemories, useDraft } from '@/lib/draft'
 import { forgetPreview, type Preview } from '@/lib/lyricPreview'
 import { wait } from '@/lib/motion'
@@ -22,7 +24,8 @@ import { honourees } from '@/lib/names'
 import { forWhom, pronoun } from '@/lib/songs'
 import { generateSongPayload, songInputs } from '@shared/songPipeline'
 import { quoted } from '@/lib/text'
-import { useWallet } from '@/lib/wallet'
+import { PurchaseCancelled, SignInFirst, useWallet } from '@/lib/wallet'
+import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
 import { usePageStyle } from '@/lib/layout'
 
@@ -43,6 +46,10 @@ export default function Review() {
   const [confirmed, setConfirmed] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [placed, setPlaced] = useState(false)
+  // Paying happens right here in the bottom bar (Kakuli, 18 Dec 2026: option 2,
+  // "Pay on Review"), not on a separate page.
+  const [paying, setPaying] = useState<'buy' | 'code' | null>(null)
+  const [copied, setCopied] = useState(false) // the code's on the clipboard, Apple's box is next
   // The lyrics written before paying, if they asked to read them.
   const [preview, setPreview] = useState<Preview | null>(null)
   // The song is created after its lyrics are read (Kakuli, 28 Nov 2026), unless
@@ -71,6 +78,11 @@ export default function Review() {
     return () => clearTimeout(t)
   }, [])
   const r = draft.recipient
+  const paid = wallet.songsLeft > 0
+  const full = wallet.price('song').label
+  // The website has no Apple code box: the offer is already off its price.
+  const withCode = !wallet.web && Boolean(wallet.offer && wallet.offerPrice)
+  const shown = wallet.web ? wallet.offerPrice ?? full : full
   const her = pronoun(draft, 'her')
   const she = pronoun(draft, 'she')
   const mood = MOODS.find((m) => m.id === draft.music.mood)?.label
@@ -78,19 +90,53 @@ export default function Review() {
   // Sign-in is asked here, once, so the song is saved to an account. Then,
   // with no songs left, the plans screen; the song is placed as soon as both
   // are done.
-  function create() {
-    if (user) return pay(user)
-    setAfterSignIn(pay)
+  function create(how: 'buy' | 'code' = wallet.offer ? 'code' : 'buy') {
+    if (user) return pay(user, how)
+    setAfterSignIn((buyer: User) => pay(buyer, how))
     router.push({ pathname: '/sign-in', params: { name: r.name } })
   }
 
-  async function pay(buyer: User) {
+  // With no songs left, Apple's sheet opens from here (the code sheet, with the
+  // code copied, or the full price), then the song is placed.
+  async function pay(buyer: User, how: 'buy' | 'code') {
     // The count lives on the backend once Apple's store is on: check it now
     // that they're signed in.
     if (!wallet.isTest) await wallet.refresh()
     if (wallet.songsLeft > 0) return place(buyer)
-    wallet.setAfterPurchase(() => place(buyer))
-    router.push({ pathname: '/plans', params: { name: r.name } })
+    // The website: the card payment page (it asks them to agree the song is
+    // made straight away), then the song is placed.
+    if (wallet.web) {
+      wallet.setAfterPurchase(() => { place(buyer) })
+      router.push({ pathname: '/plans', params: { name: r.name } })
+      return
+    }
+    const useCode = how === 'code' && Boolean(wallet.offer)
+    const about = useCode ? { plan: 'song', code: true, from: 'review' } : { plan: 'song', from: 'review' }
+    setPaying(useCode ? 'code' : 'buy')
+    track('purchase_started', about)
+    try {
+      if (useCode) {
+        // Apple's box can't be filled in for them, so tell them, briefly, to paste.
+        setCopied(true)
+        await wait(900)
+        await wallet.redeemSong()
+      } else {
+        await wallet.buy()
+      }
+      track('purchase_done', about)
+    } catch (e) {
+      setPaying(null)
+      setCopied(false)
+      if (e instanceof PurchaseCancelled) return track('purchase_cancelled', about) // They closed Apple's sheet.
+      if (e instanceof SignInFirst) return router.push('/sign-in')
+      trackFailure(useCode ? 'redeem code' : 'purchase', e)
+      if (useCode) Alert.alert('The code didn’t go through', 'Nothing was charged. Try again, or pay without the code.')
+      else Alert.alert('Payment didn’t go through', 'Nothing was charged. Try again in a moment.')
+      return
+    }
+    setPaying(null)
+    setCopied(false)
+    await place(buyer)
   }
 
   async function place(buyer: User) {
@@ -126,19 +172,20 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView ref={scroll} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 32 }, page]}>
+      <ScrollView ref={scroll} contentContainerStyle={[{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 32 }, page]}>
+        <Garland />
         <View ref={content}>
         <View style={{ alignItems: 'center', marginTop: 14 }}>
-          <Cover spec={{ name: r.name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac' }} size={200} shadow />
+          <Cover spec={{ name: r.name, tint: OCCASION_TONES[draft.occasion]?.tint ?? 'lilac', people: draft.occasion ? peopleCover(draft.occasion, r.relationship) : undefined }} size={200} shadow />
         </View>
-        <Text accessibilityRole="header" style={[type.bold, { marginTop: 18, textAlign: 'center', fontSize: 22, color: colors.text }]}>A song for {forWhom(draft)}</Text>
+        <Text accessibilityRole="header" style={[type.heading, { marginTop: 18, textAlign: 'center', fontSize: 22, color: colors.text }]}>A song for {forWhom(draft)}</Text>
         <Body muted size={14} style={{ marginTop: 4, textAlign: 'center' }}>
           {[draft.occasion, mood, draft.music.genre, draft.music.language].filter(Boolean).join(' · ')}
         </Body>
         {takesSongLine(draft.occasion) && draft.song_line?.trim() ? (
           <Text style={[type.accent, { marginTop: 6, textAlign: 'center', fontSize: 16, color: colors.text }]}>Your line: “{draft.song_line.trim()}”</Text>
         ) : null}
-        {draft.occasion === 'Milestone' && draft.occasion_note?.trim() ? (
+        {takesNote(draft.occasion) && draft.occasion_note?.trim() ? (
           <Text style={[type.accent, { marginTop: 6, textAlign: 'center', fontSize: 16, color: colors.text }]}>Celebrating: {draft.occasion_note.trim()}</Text>
         ) : null}
 
@@ -217,7 +264,7 @@ export default function Review() {
           <Body muted size={14}>
             {wallet.songsLeft > 0
               ? `Uses 1 of your ${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left.`
-              : 'Or join a plan with 3 songs every month.'}
+              : 'You pay once for this song. No subscription.'}
           </Body>
 
           <View>
@@ -247,24 +294,60 @@ export default function Review() {
       </ScrollView>
 
       <Footer>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={[type.bold, { fontSize: 26, color: colors.text }]}>
-              {wallet.songsLeft > 0 ? `${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left` : wallet.price('song').label}
-            </Text>
-            <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{canCreate || !confirmed ? 'Ready in a few minutes' : 'Read the lyrics first'}</Text>
+        {!paid && withCode ? (
+          // Roomier when paying (Kakuli, 18 Dec 2026: "too congested"): the
+          // price on its own line, a full-width button, then a quiet link.
+          <View>
+            <View accessible accessibilityLabel={`${wallet.offerPrice} with ${wallet.offer?.code}, was ${full}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                <Text style={[type.heading, { fontSize: 30, lineHeight: 34, color: colors.text }]}>{wallet.offerPrice}</Text>
+                <Text style={[type.regular, { fontSize: 16, color: colors.muted, textDecorationLine: 'line-through' }]}>{full}</Text>
+              </View>
+              <Text style={[type.regular, { fontSize: 14, color: colors.muted }]}>
+                with <Text style={[type.bold, { color: colors.coral }]}>{wallet.offer?.code}</Text>
+              </Text>
+            </View>
+            <Button
+              label={copied && paying === 'code' ? 'Code copied. Paste it in the next box' : `Pay ${wallet.offerPrice} & create`}
+              trackAs="Pay with code"
+              disabled={!canCreate || paying === 'buy'}
+              onLockedPress={showMissing}
+              busy={placing || (paying === 'code' && !copied)}
+              done={placed}
+              onPress={() => create('code')}
+              style={{ marginTop: 14 }}
+            />
+            <Pressable ph-label="Pay without the code"
+              accessibilityRole="button"
+              disabled={paying !== null || placing}
+              onPress={() => { if (canCreate) { tap(); create('buy') } else showMissing() }}
+              hitSlop={10}
+              style={{ alignSelf: 'center', marginTop: 14, marginBottom: 2 }}
+            >
+              <Text style={[type.regular, { fontSize: 14, color: colors.muted, textDecorationLine: 'underline', opacity: paying === 'buy' ? 0.5 : 1 }]}>
+                {paying === 'buy' ? 'Opening Apple’s payment…' : `Pay ${full} without the code`}
+              </Text>
+            </Pressable>
           </View>
-          <Button
-            label={preview ? 'Hear it sung' : 'Create song'}
-            icon={<Spark size={18} color={colors.ink} />}
-            disabled={!canCreate}
-            onLockedPress={showMissing}
-            busy={placing}
-            done={placed}
-            onPress={create}
-            style={{ paddingHorizontal: 26 }}
-          />
-        </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.bold, { fontSize: 26, color: colors.text }]}>{paid ? `${wallet.songsLeft} song${wallet.songsLeft === 1 ? '' : 's'} left` : shown}</Text>
+              <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: 2 }]}>{canCreate || !confirmed ? merry('Ready before the cocoa cools ☕', 'Ready in a few minutes') : 'Read the lyrics first'}</Text>
+            </View>
+            <Button
+              label={paid ? (preview ? 'Hear it sung' : 'Create song') : `Pay ${shown} & create`}
+              icon={paid ? <Spark size={18} color={colors.onAction} /> : undefined}
+              trackAs={paid ? undefined : 'Pay full price'}
+              disabled={!canCreate}
+              onLockedPress={showMissing}
+              busy={placing || paying === 'buy'}
+              done={placed}
+              onPress={() => create('buy')}
+              style={{ paddingHorizontal: 24 }}
+            />
+          </View>
+        )}
       </Footer>
     </View>
   )

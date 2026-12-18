@@ -15,6 +15,15 @@ const paid = (await import(`${FN}/razorpayPaid/entry.ts`)).default
 const webhook = (await import(`${FN}/razorpayWebhook/entry.ts`)).default
 const startCredits = (await import(`${FN}/getCredits/entry.ts`)).default
 const cancel = (await import(`${FN}/razorpayCancel/entry.ts`)).default
+const { createSubscription, priceWithOffer } = await import(new URL('../../base44/shared/razorpay.ts', import.meta.url).href)
+const { offerFor } = await import(new URL('../../base44/shared/offer.ts', import.meta.url).href)
+// One song is $4; while the offer (shared/offer.ts) is on, it comes off.
+const SONG = 400
+const OFFER = offerFor([])
+const FIRST = priceWithOffer(SONG, OFFER?.percent)
+// Plans are no longer sold (18 Dec 2026), but ones already bought still renew
+// and can be cancelled: start one the way razorpayOrder used to.
+const existingPlan = async (id: 'monthly' | 'yearly', email = 'alice@example.com') => ({ subscription_id: (await createSubscription(id, email)).id as string })
 
 const KEY_SECRET = 'test_secret_abc', HOOK_SECRET = 'hook_secret_xyz'
 ;(globalThis as any).SECRETS = { RAZORPAY_KEY_ID: 'rzp_test_KEY', RAZORPAY_KEY_SECRET: KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: HOOK_SECRET, RAZORPAY_TEST_BUYERS: ' Alice@Example.com , carol@example.com' }
@@ -60,7 +69,7 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request('https://x/fn', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers })
 const pay = (orderId: string, status = 'authorized', amount?: number) => {
   const o = rz.orders.get(orderId)
-  const p = { id: `pay_${++seq}`, order_id: orderId, amount: amount ?? o.amount, currency: o.currency, status, created_at: 1764600000 }
+  const p = { id: `pay_${++seq}`, order_id: orderId, amount: amount ?? o.amount, currency: o.currency, status, created_at: Math.floor(Date.now() / 1000) }
   rz.payments.set(p.id, p); return p
 }
 const hook = (event: string, payload: unknown) => {
@@ -75,10 +84,10 @@ Deno.test('order: signed out is refused', async () => {
   assertEquals((await order(post({ product: 'song' }))).status, 401)
 })
 
-Deno.test('order: first-time buyer gets 5% off, price set on the server', async () => {
+Deno.test('order: $4, with the offer taken off while it is on, price set on the server', async () => {
   reset(); state.user = ALICE
   const r = await (await order(post({ product: 'song', amount: 1 }))).json()
-  assertEquals(r.amount, 2755)
+  assertEquals(r.amount, FIRST)
   assertEquals(r.currency, 'USD')
   assertEquals(r.key_id, 'rzp_test_KEY')
   assertEquals(rz.orders.get(r.order_id).notes.buyer, 'alice@example.com')
@@ -99,13 +108,14 @@ Deno.test('paid: good signature saves one song (capturing it), and credits show 
   const body = await res.json()
   assertEquals(res.status, 200, JSON.stringify(body))
   assertEquals(body.singles, 1)
-  assertEquals(body.offer, null) // bought before now: no more first-time offer
+  assertEquals(body.offer, null) // the offer is used (or over): no second one
   assert(rz.calls.includes(`POST /payments/${p.id}/capture`))
   assertEquals(db.Purchase.rows.length, 1)
   const row = db.Purchase.rows[0]
-  assertEquals([row.source, row.kind, row.amount, row.currency, row.environment, row.buyer, row.revoked], ['razorpay', 'song', 2755, 'USD', 'RazorpayTest', 'alice@example.com', false])
+  assertEquals([row.source, row.kind, row.amount, row.currency, row.environment, row.buyer, row.revoked], ['razorpay', 'song', FIRST, 'USD', 'RazorpayTest', 'alice@example.com', false])
+  assertEquals(row.with_code, Boolean(OFFER))
   // Second order: full price now.
-  assertEquals((await (await order(post({ product: 'song' }))).json()).amount, 2900)
+  assertEquals((await (await order(post({ product: 'song' }))).json()).amount, SONG)
 })
 
 Deno.test('paid: wrong signature is refused, nothing saved', async () => {
@@ -230,22 +240,23 @@ const charge = (subId: string, amount: number, start: number, months = 1) => {
 }
 const now = Math.floor(Date.now() / 1000)
 
-Deno.test('plan: subscription made at the server price, for this buyer; second plan refused', async () => {
+Deno.test('plan: no longer sold; one already running was made at the server price, for its buyer', async () => {
   reset(); state.user = ALICE
-  const r = await (await order(post({ product: 'monthly', amount: 1 }))).json()
+  assertEquals((await order(post({ product: 'monthly' }))).status, 400)
+  assertEquals((await order(post({ product: 'yearly' }))).status, 400)
+  const r = await existingPlan('monthly')
   assert(r.subscription_id?.startsWith('sub_'), JSON.stringify(r))
-  assertEquals(r.amount, 3900)
   const sub = rz.subs.get(r.subscription_id)
   assertEquals(sub.notes, { buyer: 'alice@example.com', product: 'web.monthly' })
   assertEquals([...rz.plans.values()].find((p) => p.id === sub.plan_id).item.amount, 3900)
   // Plans for each kind are made once, then reused.
-  await order(post({ product: 'monthly' }))
+  await existingPlan('monthly')
   assertEquals([...rz.plans.values()].filter((p) => p.period === 'monthly').length, 1)
 })
 
 Deno.test('plan: first charge via checkout gives 3 songs; signature and buyer are checked', async () => {
   reset(); state.user = ALICE
-  const r = await (await order(post({ product: 'monthly' }))).json()
+  const r = await existingPlan('monthly')
   const p = charge(r.subscription_id, 3900, now - DAY)
   // Wrong signature (order-style order) refused
   let res = await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${r.subscription_id}|${p.id}`) }))
@@ -262,13 +273,13 @@ Deno.test('plan: first charge via checkout gives 3 songs; signature and buyer ar
   assertEquals(body.plan_songs_left, 3)
   const row = db.Purchase.rows[0]
   assertEquals([row.kind, row.source, row.original_transaction_id, row.amount], ['monthly', 'razorpay', r.subscription_id, 3900])
-  // Already has a plan: no second one.
-  assertEquals((await order(post({ product: 'yearly' }))).status, 409)
+  // Plans aren't sold any more.
+  assertEquals((await order(post({ product: 'yearly' }))).status, 400)
 })
 
 Deno.test('plan: renewals arrive by webhook; underpaid charges are not counted; checkout + webhook count once', async () => {
   reset(); state.user = ALICE
-  const r = await (await order(post({ product: 'monthly' }))).json()
+  const r = await existingPlan('monthly')
   const p1 = charge(r.subscription_id, 3900, now - 40 * DAY)
   await paid(post({ subscription_id: r.subscription_id, payment_id: p1.id, signature: sign(KEY_SECRET, `${p1.id}|${r.subscription_id}`) }))
   await hook('subscription.charged', { subscription: { entity: { id: r.subscription_id } }, payment: { entity: { id: p1.id, invoice_id: p1.invoice_id } } })
@@ -289,7 +300,7 @@ Deno.test('plan: renewals arrive by webhook; underpaid charges are not counted; 
 
 Deno.test('plan: cancel keeps the paid period, only for the owner; refund stops it counting', async () => {
   reset(); state.user = ALICE
-  const r = await (await order(post({ product: 'yearly' }))).json()
+  const r = await existingPlan('yearly')
   const p = charge(r.subscription_id, 19900, now - DAY, 12)
   await paid(post({ subscription_id: r.subscription_id, payment_id: p.id, signature: sign(KEY_SECRET, `${p.id}|${r.subscription_id}`) }))
   state.user = BOB

@@ -1,7 +1,7 @@
 // Orders, the one Base44 entity Wishly uses (schema: base44/entities/order.jsonc).
 // The web app reads and writes the same records.
 
-import { forCouple, quote, takesSongLine, type Tint } from '@/lib/catalog'
+import { quote, secondName, takesNote, takesSongLine, type Tint } from '@/lib/catalog'
 import { type Song } from '@shared/songwriter'
 import { LYRICS_SCHEMA, parseLyrics } from '@shared/lyricGenerator'
 import { generateSongPayload, songInputs, startingSong } from '@shared/songPipeline'
@@ -22,7 +22,7 @@ export type Order = {
   recipient: { name: string; pronunciation: string; partner_name?: string; partner_pronunciation?: string; pronouns: string; relationship: string }
   occasion: string
   occasion_date: string
-  // Milestones only, optional: what they're celebrating ("Promotion to Head of Design"). Sung in the song.
+  // Custom celebrations (and older milestones) only: what they're celebrating ("Promotion to Head of Design"). Sung in the song.
   occasion_note?: string
   // Couple occasions only, optional: a line the buyer wants sung, in their words.
   song_line?: string
@@ -75,13 +75,13 @@ export async function placeOrder(brief: Brief, payload?: SongPayload, lyricsPrev
   const q = quote(brief.package)
   // Each new song takes the next of the five covers: 1, 2, 3, 4, 5, then 1 again.
   const earlier = await listOrders().catch(() => [])
-  // Only an anniversary or wedding is for two people; a second name typed and
-  // then left behind by switching occasion is dropped.
-  const couple = forCouple(brief.occasion)
+  // Only a song for a couple has two names; a second name typed and then left
+  // behind by picking someone else is dropped.
+  const couple = Boolean(secondName(brief.recipient.relationship, brief.occasion))
   const { partner_name, partner_pronunciation, ...one } = brief.recipient
   const recipient = couple ? { ...one, partner_name: partner_name?.trim() ?? '', partner_pronunciation: partner_pronunciation ?? '' } : one
-  // What's being celebrated is only asked for a milestone.
-  const occasion_note = brief.occasion === 'Milestone' ? brief.occasion_note?.trim() ?? '' : ''
+  // What's being celebrated is only asked for a custom celebration.
+  const occasion_note = takesNote(brief.occasion) ? brief.occasion_note?.trim() ?? '' : ''
   const order: Order = await Orders().create({
     ...brief,
     recipient,

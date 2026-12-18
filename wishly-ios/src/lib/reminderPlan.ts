@@ -9,7 +9,7 @@ const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const PLAN_DAYS = 56
 const CIRCLE_DAYS = 5
-const ROTATION = ['Birthday', 'Anniversary', 'Wedding', 'Milestone'] as const
+const ROTATION = ['Birthday', 'Anniversary', 'Custom celebration'] as const
 
 export type Reminder = { title: string; body: string }
 export type Planned = Reminder & { at: Date; rank: number }
@@ -41,19 +41,21 @@ export type State = {
   ordered: boolean
   atPayment: boolean
   preview: boolean // its lyrics were read before paying
-  offer: { code: string; percent: number } | null
+  offer: { code: string; percent: number; ends?: string } | null
   made: string[]
 }
 
 const OCCASION_TEXT: Record<(typeof ROTATION)[number], Reminder> = {
   Birthday: { title: 'Someone’s birthday coming up? 🎂', body: 'Give them a song with their name in it. It only takes a few minutes.' },
   Anniversary: { title: 'Anniversary coming up? 💍', body: 'Say it with a song made just for the two of you.' },
-  Wedding: { title: 'Going to a wedding soon? 👰', body: 'Give the couple a song no one else can.' },
-  Milestone: { title: 'Big moment coming up? 🎉', body: 'A new job, a graduation, a new home: celebrate it with a song.' },
+  'Custom celebration': { title: 'Big moment coming up? 🎉', body: 'A new job, a graduation, a new home: celebrate it with a song.' },
 }
 
+// The offer, if it will still be on at that time.
+const offerAt = (s: State, at: Date) => (s.offer && (!s.offer.ends || +at < Date.parse(s.offer.ends)) ? s.offer : null)
+
 const codeText = (offer: { code: string; percent: number }): Reminder => ({
-  title: `Your first song is ${offer.percent}% off 🎁`,
+  title: `Your song is ${offer.percent}% off 🎁`,
   body: `Use code ${offer.code} when you pay, and make someone’s day with a song.`,
 })
 
@@ -71,7 +73,7 @@ export function plan(s: State, now = new Date()): Planned[] {
   if (!s.ordered) {
     if (s.atPayment) {
       out.push({ at: friendly(now, 2 / 24), rank: 0, title: `${s.name}’s song is one step away 🎵`, body: s.preview ? 'Your lyrics are ready. Tap to hear them sung.' : 'Everything’s filled in. Tap to finish it.' })
-      out.push({ at: friendly(now, 1), rank: 0, ...(s.offer ? { title: `${s.offer.percent}% off ${s.name}’s song 🎁`, body: `Use code ${s.offer.code} when you pay. For your first song.` } : { title: `${s.name} would love this 💛`, body: 'Finish the song and hear their name sung.' }) })
+      out.push({ at: friendly(now, 1), rank: 0, ...(offerAt(s, friendly(now, 1)) ? { title: `${s.offer!.percent}% off ${s.name}’s song 🎁`, body: `Use code ${s.offer!.code} when you pay.` } : { title: `${s.name} would love this 💛`, body: 'Finish the song and hear their name sung.' }) })
       out.push({ at: friendly(now, 3), rank: 0, title: `Still thinking about ${s.name}’s song?`, body: 'It’s saved just as you left it. Finish it in a minute.' })
     } else if (s.started) {
       out.push({ at: friendly(now, 1), rank: 2, ...continueText(s) })
@@ -103,9 +105,9 @@ export function plan(s: State, now = new Date()): Planned[] {
     if (n % CIRCLE_DAYS || paused(at)) continue
     const slot = n / CIRCLE_DAYS
     const kind = slot % 3
-    // A slot whose kind doesn't apply to them (no code once they've bought,
+    // A slot whose kind doesn't apply to them (no code once it's used or over,
     // no unfinished song) stays empty, so each kind keeps its 15 days.
-    const text = kind === 0 ? OCCASION_TEXT[ROTATION[(slot / 3) % ROTATION.length]] : kind === 1 && s.offer ? codeText(s.offer) : kind === 2 && s.started ? continueText(s) : null
+    const text = kind === 0 ? OCCASION_TEXT[ROTATION[(slot / 3) % ROTATION.length]] : kind === 1 && offerAt(s, at) ? codeText(s.offer!) : kind === 2 && s.started ? continueText(s) : null
     if (text) out.push({ at, rank: 3, ...text })
   }
 

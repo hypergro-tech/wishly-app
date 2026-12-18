@@ -2,8 +2,10 @@
 // keeps Apple's in-app purchases (appStore.ts); both end up as Purchase rows,
 // so a song bought on either works on both (credits.ts counts them the same).
 //
-// The website sells one song at a time, and the monthly and yearly plans as
-// Razorpay subscriptions, in US dollars (same prices as the iPhone app).
+// The website sells one song at a time, in US dollars, at the iPhone app's
+// price. Monthly and yearly plans are no longer sold (Kakuli, 18 Dec 2026);
+// the plan code stays so plans already bought keep renewing, can be
+// cancelled, and refunds and disputes are still heard.
 //
 // How a payment is trusted:
 // 1. razorpayOrder makes a Razorpay order here, at the price set here, with
@@ -25,13 +27,13 @@ import { secrets } from 'base44:runtime'
 import { cleanKey } from './ai.ts'
 
 // What the website sells. Prices in cents. Keep in step with the iPhone price
-// (src/lib/catalog.ts, 'song': $29) unless the web price is meant to differ.
+// (src/lib/catalog.ts, 'song': $4) unless the web price is meant to differ.
 export const WEB_PRODUCTS = {
-  song: { product_id: 'web.song', amount: 2900, currency: 'USD', name: 'One song', kind: 'song' as const },
+  song: { product_id: 'web.song', amount: 400, currency: 'USD', name: 'One song', kind: 'song' as const },
 }
 export type WebProductId = keyof typeof WEB_PRODUCTS
 
-// Plans: Razorpay subscriptions. Each charge (the first, then every renewal)
+// Plans (no longer sold): Razorpay subscriptions. Each charge (the first, then every renewal)
 // is saved as a Purchase for that period, like an Apple plan renewal.
 export const WEB_PLANS = {
   monthly: { product_id: 'web.monthly', amount: 3900, currency: 'USD', name: 'Monthly plan', kind: 'monthly' as const, period: 'monthly', months: 1, total_count: 120 },
@@ -40,7 +42,7 @@ export const WEB_PLANS = {
 export type WebPlanId = keyof typeof WEB_PLANS
 const planByProduct = (productId?: string) => Object.values(WEB_PLANS).find((p) => p.product_id === productId)
 
-// The price after the first-time offer (shared/offer.ts), in cents.
+// The price after the offer (shared/offer.ts), in cents.
 export const priceWithOffer = (amount: number, percent?: number | null) =>
   percent ? Math.round((amount * (100 - percent)) / 100) : amount
 
@@ -105,7 +107,7 @@ export type RazorpayOrder = {
   amount: number
   currency: string
   status: string
-  notes?: { buyer?: string; product?: string } | []
+  notes?: { buyer?: string; product?: string; offer?: string } | []
 }
 export type RazorpayPlan = { id: string; period: string; interval: number; item: { name: string; amount: number; currency: string } }
 export type RazorpaySubscription = {
@@ -168,6 +170,8 @@ export async function recordPayment(admin: Admin, paymentId: string, opts: { exp
     purchased_at: new Date(payment.created_at * 1000).toISOString(),
     expires_at: null,
     revoked: refunded,
+    // Paid at the offer price: the offer is then used, as with Apple's code.
+    with_code: Boolean(notes.offer),
   }
   const [existing] = (await admin.entities.Purchase.filter({ transaction_id: payment.id })) || []
   if (existing) {

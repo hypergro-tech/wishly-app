@@ -11,6 +11,7 @@ import { Body, Button, tap } from '@/components/ui'
 import { popIn, stillFade } from '@/lib/motion'
 import { notNow, notNowWelcome, turnOnNotifications, turnOnReminders } from '@/lib/notifications'
 import { rememberPushToken } from '@/api/orders'
+import { merry } from '@/lib/season'
 import { colors, type } from '@/theme'
 
 // The bell swings from its top, a small ring, once the sheet is up.
@@ -38,15 +39,15 @@ export default function Notify() {
         <Animated.View
           style={still ? null : { transformOrigin: 'top center', animationName: RING, animationDuration: 900, animationDelay: 550, animationTimingFunction: 'ease-in-out' }}
         >
-          <BellIcon />
+          <BellIcon color={colors.onAction} />
         </Animated.View>
       </Animated.View>
       <Text accessibilityRole="header" style={[type.bold, { marginTop: 18, fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: colors.text, textAlign: 'center' }]}>
-        {welcome ? 'Never miss a day that matters' : `Want a heads-up when ${name ? `${name}’s` : 'your'} song is ready?`}
+        {welcome ? 'Never miss a day that matters' : merry(`Want a jingle when ${name ? `${name}’s` : 'your'} song is ready? 🔔`, `Want a heads-up when ${name ? `${name}’s` : 'your'} song is ready?`)}
       </Text>
       <Body muted style={{ marginTop: 8, lineHeight: 21, textAlign: 'center' }}>
         {welcome
-          ? 'We’ll remind you before birthdays, Christmas and Valentine’s, nudge you if you leave a song halfway, and tell you about offers for first-time buyers. Never more than one a day, and you can turn them off any time in Profile.'
+          ? 'We’ll remind you before birthdays, Christmas and Valentine’s, nudge you if you leave a song halfway, and tell you about offers. Never more than one a day, and you can turn them off any time in Profile.'
           : `One notification${day ? ` on ${day}` : ''}, when it’s ready to listen and check. Nothing else.`}
       </Body>
       <Button label="Turn on notifications" onPress={async () => { if (welcome) await turnOnReminders(); else if ((await turnOnNotifications()) && id) rememberPushToken(id); router.back() }} style={{ marginTop: 22, alignSelf: 'stretch' }} />

@@ -1,86 +1,66 @@
-// How to pay: one song, or a monthly or yearly plan with 3 songs a month.
-// Opens from Create song when the buyer has no songs left, and from Profile.
-// Apple asks a subscription screen to show each plan's length and price, how
-// renewal and cancelling work, Restore purchases, and the Terms and Privacy.
-// On the website (wallet.web) it sells through Razorpay instead: one song at
-// the price after any first-time offer, or a plan as a Razorpay subscription.
-// The buyer ticks a box first: for a song, that it's made straight away (so it
-// can't then be cancelled; site/refund.html); for a plan, also that it renews
-// automatically until they cancel (US auto-renewal rules). Links to the Terms,
-// Refund policy and Privacy.
-import { track, trackFailure } from '@/lib/analytics'
-import * as WebBrowser from 'expo-web-browser'
+// The payment page: one song, at one price (Kakuli, 18 Dec 2026), with the
+// offer code while there is one. Opens from Review when the buyer has no songs
+// left, and from Profile. Restore purchases and the Terms and Privacy links
+// are Apple's rules for a page that sells.
+// On the website (wallet.web) the same song is paid by card through Razorpay,
+// with any offer already taken off by the backend. The buyer first ticks that
+// the song is made straight away, so it can't then be cancelled
+// (site/refund.html), and there's a Refund Policy link instead of Restore.
+import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
 
-import { Squish } from '@/components/motion'
-import { Body, Button, Chip, CheckCircle, success, tap } from '@/components/ui'
-import { PLANS, SONGS_PER_MONTH, formatPrice, pricePerSong, yearlySaving, type Plan, type PlanId, type Price } from '@/lib/catalog'
-import { PRIVACY_URL, REFUND_URL, TERMS_URL } from '@/lib/site'
+import { CHRISTMAS_GIFTS, CodeTag } from '@/components/Offer'
+import { CheckIcon } from '@/components/icons'
+import { Body, Button, CheckCircle, success, tap } from '@/components/ui'
+import { track, trackFailure } from '@/lib/analytics'
 import { reachedPayment } from '@/lib/reminders'
+import { CHRISTMAS } from '@/lib/season'
+import { PRIVACY_URL, REFUND_URL, TERMS_URL } from '@/lib/site'
+import { everydayTreat } from '@/lib/catalog'
 import { PaidNotCounted, PurchaseCancelled, SignInFirst, useWallet } from '@/lib/wallet'
 import { colors, radius, shade, type } from '@/theme'
 
+const GIFTS = CHRISTMAS ? CHRISTMAS_GIFTS : require('../../assets/brand/offer-gift.png')
 
-// Prices are Apple's for the buyer's App Store country (wallet.price).
-const blurb = (p: Plan, price: Price) =>
-  p.per
-    ? `${SONGS_PER_MONTH} songs every month${price.amount != null ? ` · ${formatPrice(pricePerSong(p, price.amount), price.currency)} a song` : ''}`
-    : 'Just this song, with one correction round'
+const INCLUDES = [
+  'A one-minute song with their name in it',
+  'A private page to share it, no account needed',
+  'One correction round',
+]
 
-const priceLabel = (p: Plan, price: Price) => (p.per ? `${price.label}/${p.per === 'month' ? 'mo' : 'yr'}` : price.label)
-
-const buttonLabel = (p: Plan, price: Price) => (p.per ? `Subscribe for ${price.label} a ${p.per}` : `Pay ${price.label}`)
-
-export default function Plans() {
-  const { name, plan: preset } = useLocalSearchParams<{ name?: string; plan?: PlanId }>()
+export default function Payment() {
+  const { name } = useLocalSearchParams<{ name?: string }>()
   const wallet = useWallet()
-  // From Review (a song waiting) the single song comes first; from Profile's
-  // "See plans" the person is looking at plans, so the monthly plan does.
-  // The website only sells single songs.
-  const [chosen, setChosen] = useState<PlanId>(preset ?? (name ? 'song' : 'monthly'))
-  const [busy, setBusy] = useState<'buy' | 'restore' | null>(null)
-  const [done, setDone] = useState(false)
-  // The website: the buyer ticks that the song is made straight away.
-  const web = wallet.web
-  const [agreed, setAgreed] = useState(false)
-  const plan = PLANS.find((p) => p.id === chosen)!
+  const [busy, setBusy] = useState<'buy' | 'code' | 'restore' | null>(null)
+  const [done, setDone] = useState<'buy' | 'code' | null>(null)
+  const [copied, setCopied] = useState(false) // the code's on the clipboard, Apple's box is next
   // A filled-in song waiting on payment: the reminders say so if they leave.
   useEffect(() => { if (name) reachedPayment() }, [name])
-  // First-time prices: the code for one song, Apple's first-period price for a plan.
-  const intro = (p: Plan) => (p.per ? wallet.introPrice(p.id) : null)
-  const offerLine = (p: Plan) => {
-    if (!wallet.offer) return ''
-    if (!p.per && web) return `First song ${wallet.offer.percent}% off, already taken off`
-    if (!p.per) return `First song ${wallet.offer.percent}% off with code ${wallet.offer.code}`
-    return intro(p) ? `First ${p.per} ${intro(p)}, then ${priceLabel(p, price(p.id))}` : ''
-  }
-  const listPrice = wallet.price
-  // On the website the first-time offer comes off the price itself (the
-  // backend works out the same amount when it makes the Razorpay order).
-  const webOffer = web && wallet.offer ? wallet.offer : null
-  const price = (id: PlanId): Price => {
-    const p = listPrice(id)
-    if (!webOffer || id !== 'song' || p.amount == null) return p
-    const amount = Math.round(p.amount * (100 - webOffer.percent)) / 100
-    return { amount, currency: p.currency, label: formatPrice(amount, p.currency) }
-  }
-  // Yearly against twelve months, in the buyer's own currency when both are known.
-  const year = price('yearly'), month = price('monthly')
-  const saving = year.amount != null && month.amount != null && year.currency === month.currency ? yearlySaving(year.amount, month.amount) : yearlySaving()
-  // A plan they already have isn't offered again.
-  // On the website a second plan can't be bought while one is running.
-  const options = PLANS.filter((p) => p.id !== wallet.plan?.id && !(web && p.per && wallet.plan))
+  const price = wallet.price('song').label
+  const { offer, offerPrice } = wallet
+  const treat = everydayTreat(wallet.price('song').currency)
+  // The website: no Apple code box; the backend takes the offer off the price.
+  const web = wallet.web
+  const [agreed, setAgreed] = useState(false)
 
-  async function buy() {
-    setBusy('buy')
-    track('purchase_started', { plan: chosen })
+  // `code`: Apple's code sheet, with the code copied. Otherwise the full price.
+  async function pay(how: 'buy' | 'code') {
+    const about = how === 'code' ? { plan: 'song', code: true } : { plan: 'song' }
+    setBusy(how)
+    track('purchase_started', about)
     try {
-      await wallet.buy(chosen)
-      track('purchase_done', { plan: chosen })
+      if (how === 'code') {
+        // Apple's box can't be filled in for them, so tell them, briefly, to paste.
+        setCopied(true)
+        await new Promise((r) => setTimeout(r, 900))
+      }
+      await (how === 'code' ? wallet.redeemSong() : wallet.buy())
+      track('purchase_done', about)
       setBusy(null)
-      setDone(true)
+      setDone(how)
       success()
       setTimeout(() => {
         router.back()
@@ -88,38 +68,20 @@ export default function Plans() {
       }, 450)
     } catch (e) {
       setBusy(null)
-      if (e instanceof PurchaseCancelled) return track('purchase_cancelled', { plan: chosen }) // They closed Apple's sheet.
+      setCopied(false)
+      if (e instanceof PurchaseCancelled) return track('purchase_cancelled', about) // They closed Apple's sheet.
       if (e instanceof SignInFirst) return router.push('/sign-in')
-      trackFailure('purchase', e)
+      trackFailure(how === 'code' ? 'redeem code' : 'purchase', e)
       if (e instanceof PaidNotCounted) {
         return Alert.alert('Your payment went through', 'It’s taking a moment to reach your account. Refresh this page in a minute. If your song still isn’t paid for, write to hello@trywishly.co with the email you sign in with.')
       }
-      // The backend's own reason, e.g. "Payments on the website aren't open yet".
-      const why = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
-      Alert.alert('Payment didn’t go through', web ? why ?? 'Try again in a moment. If your card was charged, write to hello@trywishly.co and we’ll sort it out.' : 'Nothing was charged. Try again in a moment.')
-    }
-  }
-
-  // One song with the first-time code: Apple's code sheet, with the code copied.
-  async function redeem() {
-    setBusy('buy')
-    track('purchase_started', { plan: 'song', code: true })
-    try {
-      await wallet.redeemSong()
-      track('purchase_done', { plan: 'song', code: true })
-      setBusy(null)
-      setDone(true)
-      success()
-      setTimeout(() => {
-        router.back()
-        wallet.runAfterPurchase()
-      }, 450)
-    } catch (e) {
-      setBusy(null)
-      if (e instanceof PurchaseCancelled) return track('purchase_cancelled', { plan: 'song', code: true })
-      if (e instanceof SignInFirst) return router.push('/sign-in')
-      trackFailure('redeem code', e)
-      Alert.alert('The code didn’t go through', 'Nothing was charged. Try again, or pay for the song as usual.')
+      if (web) {
+        // The backend's own reason, e.g. "Payments on the website aren't open yet".
+        const why = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
+        return Alert.alert('Payment didn’t go through', why ?? 'Try again in a moment. If your card was charged, write to hello@trywishly.co and we’ll sort it out.')
+      }
+      if (how === 'code') Alert.alert('The code didn’t go through', 'Nothing was charged. Try again, or pay for the song as usual.')
+      else Alert.alert('Payment didn’t go through', 'Nothing was charged. Try again in a moment.')
     }
   }
 
@@ -139,67 +101,54 @@ export default function Plans() {
       router.back()
       wallet.runAfterPurchase()
     } else {
-      Alert.alert('Nothing to restore', 'We couldn’t find a Wishly plan or song bought with this Apple Account.')
+      Alert.alert('Nothing to restore', 'We couldn’t find a Wishly song bought with this Apple Account.')
     }
   }
 
   return (
     <ScrollView style={{ backgroundColor: colors.surface }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 26, paddingBottom: 32 }}>
-      <Text accessibilityRole="header" style={[type.bold, { fontSize: 24, lineHeight: 28, letterSpacing: -0.4, color: colors.text }]}>
-        {name ? `One step to ${name}’s song` : 'Choose how to pay'}
+      <Text accessibilityRole="header" style={[type.heading, { fontSize: 25, lineHeight: 30, letterSpacing: -0.4, color: colors.text }]}>
+        {name ? `One step to ${name}’s song` : 'One song, one price'}
       </Text>
-      <Body muted size={15} style={{ marginTop: 6, lineHeight: 21 }}>
-        Pay for one song, or join a plan if you make songs for lots of people.
-      </Body>
+      <Body muted size={15} style={{ marginTop: 6, lineHeight: 21 }}>{name ? 'Pay once for this song.' : 'Pay once for each song.'} No subscription.</Body>
 
-      <View accessibilityRole="radiogroup" style={{ marginTop: 20, gap: 10 }}>
-        {options.map((p) => {
-          const on = p.id === chosen
-          return (
-            <Squish ph-label={`Plan: ${p.name}`}
-              key={p.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`${p.name}, ${p.per ? `${price(p.id).label} a ${p.per}` : price(p.id).label}. ${blurb(p, price(p.id))}`}
-              onPress={() => { tap(); setChosen(p.id); setAgreed(false) }}
-              style={{
-                padding: 16,
-                borderRadius: radius.card,
-                borderWidth: on ? 2 : 1,
-                borderColor: on ? colors.coral : shade(0.16),
-                margin: on ? 0 : 1, // keeps the card the same size when the border thickens
-                backgroundColor: on ? 'rgba(255,107,122,0.06)' : colors.surface,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 14,
-              }}
-            >
-              <CheckCircle checked={on} />
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={[type.bold, { fontSize: 17, color: colors.text }]}>{p.name}</Text>
-                  {p.id === 'yearly' && <Chip label={`Save ${saving}%`} bg={colors.butter} />}
-                  {p.was ? <Chip label="Launch offer" bg={colors.butter} /> : null}
+      <View style={{ marginTop: 20, borderRadius: radius.card, borderWidth: 1, borderColor: shade(0.14), overflow: 'hidden', backgroundColor: colors.surface }}>
+        <View style={{ height: 150, flexDirection: 'row', alignItems: 'center', backgroundColor: CHRISTMAS ? colors.bg : colors.butter }}>
+          <Image source={GIFTS} contentFit={CHRISTMAS ? 'cover' : 'contain'} style={{ width: 130, height: 150 }} accessibilityIgnoresInvertColors />
+          <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: 10 }}>
+            <Text style={[type.bold, { fontSize: 14, color: colors.muted }]}>One song</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+              {offerPrice ? (
+                // The old price, big enough to read, with a bold red line across it.
+                <View accessibilityLabel={`${price} without the code`} style={{ justifyContent: 'center' }}>
+                  <Text style={[type.heading, { fontSize: 30, lineHeight: 38, color: colors.muted }]}>{price}</Text>
+                  <View style={{ position: 'absolute', left: -4, right: -4, height: 3, borderRadius: 2, backgroundColor: colors.coral, transform: [{ rotate: '-14deg' }] }} />
                 </View>
-                <Text style={[type.regular, { marginTop: 3, fontSize: 13, lineHeight: 18, color: colors.muted }]}>{blurb(p, price(p.id))}</Text>
-                {offerLine(p) ? <Text style={[type.bold, { marginTop: 4, fontSize: 13, lineHeight: 18, color: colors.text }]}>🎁 {offerLine(p)}</Text> : null}
+              ) : null}
+              <Text style={[type.heading, { fontSize: 44, lineHeight: 52, color: colors.text }]}>{offerPrice ?? price}</Text>
+            </View>
+            {treat ? <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: -2 }]}>{treat}</Text> : null}
+            {offer ? (
+              <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{offer.percent}% off{web ? ', already taken off' : ''}</Text>
+                {web ? null : <CodeTag code={offer.code} size={11} />}
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                {p.was ? (
-                  <Text accessibilityLabel={`was ${formatPrice(p.was)}`} style={[type.regular, { fontSize: 14, color: colors.muted, textDecorationLine: 'line-through' }]}>{formatPrice(p.was)}</Text>
-                ) : webOffer && !p.per ? (
-                  <Text accessibilityLabel={`was ${listPrice(p.id).label}`} style={[type.regular, { fontSize: 14, color: colors.muted, textDecorationLine: 'line-through' }]}>{listPrice(p.id).label}</Text>
-                ) : null}
-                <Text style={[type.bold, { fontSize: 17, color: colors.text }]}>{priceLabel(p, price(p.id))}</Text>
-              </View>
-            </Squish>
-          )
-        })}
+            ) : null}
+          </View>
+        </View>
+        <View style={{ padding: 16, gap: 10 }}>
+          {INCLUDES.map((line) => (
+            <View key={line} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <CheckIcon size={15} color={colors.green} />
+              <Body size={15} style={{ flex: 1 }}>{line}</Body>
+            </View>
+          ))}
+        </View>
       </View>
 
       {web ? (
         <>
-          <Squish ph-label="Agree: made now, no cancelling"
+          <Pressable ph-label="Agree: made now, no cancelling"
             accessibilityRole="checkbox"
             accessibilityState={{ checked: agreed }}
             onPress={() => { tap(); setAgreed((a) => !a) }}
@@ -207,38 +156,28 @@ export default function Plans() {
           >
             <CheckCircle checked={agreed} size={24} />
             <Text style={[type.regular, { flex: 1, fontSize: 14, lineHeight: 20, color: colors.text }]}>
-              {plan.per
-                ? `I agree my ${plan.name.toLowerCase()} plan renews automatically at ${price(plan.id).label} a ${plan.per} until I cancel, and that each song is made as soon as I start it, so it can’t be refunded except as described in the `
-                : 'I want my song made now, and I understand that once it starts, it can’t be cancelled or refunded, except as described in the '}
+              I want my song made now, and I understand that once it starts, it can’t be cancelled or refunded, except as described in the{' '}
               <Text accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(REFUND_URL)} style={[type.bold, { textDecorationLine: 'underline' }]}>Refund Policy</Text>.
             </Text>
-          </Squish>
-          <Button label={buttonLabel(plan, price(plan.id))} busy={busy === 'buy'} done={done} disabled={!agreed || busy !== null} onPress={buy} style={{ marginTop: 18 }} />
+          </Pressable>
+          <Button label={`Pay ${offerPrice ?? price}`} busy={busy === 'buy'} done={done === 'buy'} disabled={!agreed || busy !== null} onPress={() => pay('buy')} style={{ marginTop: 18 }} />
+          <Text style={[type.regular, { marginTop: 14, fontSize: 12, lineHeight: 17, color: colors.muted }]}>
+            {`Charged once, in US dollars (${offerPrice ?? price}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`}
+          </Text>
         </>
-      ) : plan.id === 'song' && wallet.offer ? (
+      ) : offer ? (
         <>
-          <Button label={`Use code ${wallet.offer.code}: ${wallet.offer.percent}% off`} busy={busy === 'buy'} done={done} disabled={busy === 'restore'} onPress={redeem} style={{ marginTop: 22 }} />
-          <Body muted size={12} style={{ marginTop: 8, textAlign: 'center' }}>We copy the code for you. Paste it in Apple’s box and confirm.</Body>
-          <Button label={buttonLabel(plan, price(plan.id))} variant="ghost" size="md" disabled={busy !== null || done} onPress={buy} style={{ marginTop: 10 }} />
+          <Button label={copied && busy === 'code' ? 'Code copied. Paste it in the next box' : offerPrice ? `Pay ${offerPrice} with ${offer.code}` : `Use ${offer.code}: ${offer.percent}% off`} trackAs="Pay with code" busy={busy === 'code' && !copied} done={done === 'code'} disabled={(busy !== null && busy !== 'code') || done === 'buy'} onPress={() => pay('code')} style={{ marginTop: 22 }} />
+          <Button label={`Pay ${price} without the code`} trackAs="Pay full price" variant="ghost" size="md" busy={busy === 'buy'} done={done === 'buy'} disabled={(busy !== null && busy !== 'buy') || done === 'code'} onPress={() => pay('buy')} style={{ marginTop: 10 }} />
         </>
       ) : (
-        <Button label={intro(plan) ? `Subscribe: first ${plan.per} ${intro(plan)}` : buttonLabel(plan, price(plan.id))} busy={busy === 'buy'} done={done} disabled={busy === 'restore'} onPress={buy} style={{ marginTop: 22 }} />
+        <Button label={`Pay ${price}`} busy={busy === 'buy'} done={done === 'buy'} disabled={busy === 'restore'} onPress={() => pay('buy')} style={{ marginTop: 22 }} />
       )}
       {wallet.isTest && (
         <Body muted size={12} style={{ marginTop: 10, textAlign: 'center' }}>Test purchase. No money is taken yet.</Body>
       )}
 
-      <Text style={[type.regular, { marginTop: 18, fontSize: 12, lineHeight: 17, color: colors.muted }]}>
-        {web
-          ? plan.per
-            ? `Charged now in US dollars (${price(plan.id).label}) by Razorpay, our payment provider, then automatically every ${plan.per} until you cancel. Cancel any time in Profile, under Your plan: it stays active to the end of the ${plan.per} you’ve paid for. Your ${SONGS_PER_MONTH} songs refill each month; unused songs don’t carry over. Your bank may add a currency conversion fee. By paying, you agree to our Terms of Use and Refund Policy.`
-            : `Charged once, in US dollars (${price(plan.id).label}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`
-          : plan.per
-          ? `Charged to your Apple Account when you confirm.${intro(plan) ? ` Your first ${plan.per} is ${intro(plan)}.` : ''} The ${plan.name.toLowerCase()} plan renews automatically at ${price(plan.id).label} a ${plan.per} unless you cancel at least 24 hours before it renews. Cancel any time in your iPhone’s Settings under your name, then Subscriptions. Your ${SONGS_PER_MONTH} songs refill each month; unused songs don’t carry over.`
-          : 'Charged once to your Apple Account when you confirm. No subscription.'}
-      </Text>
-
-      <View style={{ marginTop: 16, flexDirection: 'row', justifyContent: 'center', gap: 18, flexWrap: 'wrap' }}>
+      <View style={{ marginTop: 22, flexDirection: 'row', justifyContent: 'center', gap: 18, flexWrap: 'wrap' }}>
         {!web && <Link label={busy === 'restore' ? 'Restoring…' : 'Restore purchases'} onPress={restore} />}
         <Link label="Terms of Use" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
         {web && <Link label="Refund Policy" onPress={() => WebBrowser.openBrowserAsync(REFUND_URL)} />}

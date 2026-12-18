@@ -3,6 +3,7 @@
 // template, makeSong has Gemini rewrite the lyrics from `lyricPrompt`, then
 // Lyria sings them to `styleTags`); the app uses it for the demo and previews.
 
+import { takesNote } from './names.ts'
 import { writeSong, type Song } from './songwriter.ts'
 import type { Mood, SongInputs, SongPayload, Style, Voice } from './songEngine.ts'
 import { buildLyricPrompt, lyricsText, parseLyrics } from './lyricGenerator.ts'
@@ -52,6 +53,7 @@ const VOICES: Record<string, Voice> = { 'Female vocal': 'Female', 'Male vocal': 
 
 const moodOf = (id = '') => MOODS.find((m) => m.toLowerCase() === id.toLowerCase()) ?? OLD_MOODS[id.toLowerCase()] ?? 'Upbeat'
 const text = (s?: string) => s?.trim() ?? ''
+const SONG_LINE_OCCASIONS = ['Anniversary', 'Wedding', "Valentine's Day", 'Christmas']
 
 export function songInputs(brief: BriefLike): SongInputs {
   const { recipient: r, memories: m, music } = brief
@@ -62,15 +64,17 @@ export function songInputs(brief: BriefLike): SongInputs {
     story: {
       recipientName: text(r.name),
       sungAs: text(r.pronunciation),
+      // For your own partner, a second name is the giver's own: the song is
+      // about the two of them (lyricGenerator's "ours").
       partnerName: text(r.partner_name),
       partnerSungAs: text(r.partner_pronunciation),
       pronouns: text(r.pronouns),
       relationship: text(r.relationship),
       occasion: text(brief.occasion),
-      milestone: brief.occasion === 'Milestone' ? text(brief.occasion_note) : '',
-      // Couples' songs (two names) and Christmas songs get the buyer's own
-      // line (Christmas since 17 Nov 2026; the app's takesSongLine).
-      songLine: text(r.partner_name) || brief.occasion === 'Christmas' ? text(brief.song_line) : '',
+      milestone: takesNote(brief.occasion ?? '') ? text(brief.occasion_note) : '',
+      // Love-song occasions and Christmas get the buyer's own line (the app's
+      // takesSongLine), with one name or two.
+      songLine: SONG_LINE_OCCASIONS.includes(brief.occasion ?? '') ? text(brief.song_line) : '',
       nickname: text(m.nickname),
       catchphrase: text(m.inside_joke),
       ritual: text(m.ritual),

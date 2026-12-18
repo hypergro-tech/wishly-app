@@ -1,6 +1,7 @@
 // Preview of what the recipient sees when they open their link. Recipients use
 // the web app (no install needed); this mirrors it so buyers can check first.
 import { router, useLocalSearchParams } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
@@ -97,6 +98,7 @@ export default function GiftPreview() {
 
   return (
     <View style={{ flex: 1, backgroundColor: stage === 'cover' ? colors.butter : colors.bg }}>
+      <StatusBar style="dark" />
       {stage !== 'cover' && (
         <Animated.ScrollView {...follow.scrollProps} entering={FadeIn.duration(500)} contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }}>
           <View style={{ alignItems: 'center' }}><Logo size={20} /></View>

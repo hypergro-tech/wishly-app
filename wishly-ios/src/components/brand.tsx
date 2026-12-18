@@ -5,7 +5,8 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import Animated, { Easing, cubicBezier, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg'
 
-import { colors, type } from '@/theme'
+import { CHRISTMAS } from '@/lib/season'
+import { colors, shade, type } from '@/theme'
 
 const PETALS = [0, 60, 120, 180, 240, 300]
 
@@ -58,11 +59,12 @@ const turning = { animationName: TURN, animationDuration: 9000, animationIterati
 
 // Lowercase wordmark, warm asterisk and final dot.
 export function Logo({ size = 26, reversed = false }: { size?: number; reversed?: boolean }) {
+  const mark = reversed && CHRISTMAS ? colors.butter : colors.coral // red is too dark on evergreen
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.16 }} accessible accessibilityLabel="wishly">
-      <Spark size={size * 0.95} />
+      <Spark size={size * 0.95} color={mark} />
       <Text style={[type.bold, { fontSize: size, letterSpacing: -size * 0.045, color: reversed ? colors.ivory : colors.ink }]}>
-        wishly<Text style={{ color: colors.coral }}>.</Text>
+        wishly<Text style={{ color: mark }}>.</Text>
       </Text>
     </View>
   )
@@ -72,7 +74,7 @@ const BARS = [3, 6, 9, 11, 8, 4, 7, 10, 12, 9, 5, 8, 11, 7, 4, 9, 12, 10, 6, 8, 
 
 // Decorative waveform; it doesn't represent the actual audio. `live` makes the
 // bars rise and fall, for a song that's being written.
-export function Rhythm({ progress = null, height = 40, on = colors.ink, off = 'rgba(20,52,56,0.18)', live, style }: {
+export function Rhythm({ progress = null, height = 40, on = colors.ink, off = shade(0.18), live, style }: {
   progress?: number | null
   height?: number
   on?: string

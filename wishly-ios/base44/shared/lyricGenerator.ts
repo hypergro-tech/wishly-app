@@ -46,8 +46,12 @@ export const LYRICS_SCHEMA = {
 export function buildLyricPrompt(story: UserStoryDetails, mood: Mood, occasion: string) {
   const name = story.recipientName.trim()
   const partner = story.partnerName?.trim() ?? ''
-  // An anniversary for two: the song is sung to the couple, using both names.
-  const couple = partner ? `${name} and ${partner}` : ''
+  // For your own partner, the second name is the giver's (Kakuli, 18 Dec
+  // 2026): a song about the two of them, sung by one to the other.
+  const ours = Boolean(partner) && story.relationship === 'Partner'
+  // Otherwise two names are a couple, sung to together.
+  const couple = partner && !ours ? `${name} and ${partner}` : ''
+  const pair = partner ? `${name} and ${partner}` : ''
   // The wish for the occasion, sung word for word ("Happy birthday, Rebel").
   const wish = wishLine(occasion, couple || name)
   const details = [
@@ -60,13 +64,17 @@ export function buildLyricPrompt(story: UserStoryDetails, mood: Mood, occasion: 
 
   return `You are a professional songwriter writing a short, original song for one real person.
 
-Who it's for: ${couple
-    ? `${couple}, a couple${story.relationship ? ` (the singer's ${story.relationship.toLowerCase()})` : ''}, celebrating together`
-    : `${name}${story.pronouns ? ` (${story.pronouns})` : ''}${story.relationship ? `, the singer's ${story.relationship.toLowerCase()}` : ''}`}.
-Occasion: ${occasion || 'just because'}${story.milestone ? `: ${story.milestone}` : ''}.
+Who it's for: ${ours
+    ? `${name}${story.pronouns ? ` (${story.pronouns})` : ''}, the singer's partner. The singer is ${partner}, and this is a song about the two of them together`
+    : couple
+    ? `${couple}, a couple${story.relationship && story.relationship !== 'Couple' ? ` (the singer's ${story.relationship.toLowerCase()})` : ''}, celebrating together`
+    : `${name}${story.pronouns ? ` (${story.pronouns})` : ''}${story.relationship && story.relationship !== 'Couple' ? `, the singer's ${story.relationship.toLowerCase()}` : ''}`}.
+Occasion: ${occasion === 'Custom celebration' && story.milestone ? story.milestone : `${occasion || 'just because'}${story.milestone ? `: ${story.milestone}` : ''}`}.
 Mood: ${mood}: ${MOOD_WRITING[mood]}.
 Language: English only.
-Voice: sung by the person giving it${story.fromName ? ` (${story.fromName})` : ''}, speaking to ${couple ? `both of them as "I" and "you two"` : `${name} as "I" and "you"`}. Never sing the giver's name.
+Voice: ${ours
+    ? `sung by ${partner} to ${name}, as "I" and "you", and "we" and "us" for the two of them.`
+    : `sung by the person giving it${story.fromName ? ` (${story.fromName})` : ''}, speaking to ${couple ? `both of them as "I" and "you two"` : `${name} as "I" and "you"`}. Never sing the giver's name.`}
 
 Their story:
 ${details.length ? details.map((d) => `- ${d}`).join('\n') : '- No details given: keep it warm and specific to the occasion.'}
@@ -79,13 +87,17 @@ Rules:
 - Write ALL lyrics strictly in English. Do not include any foreign phrases, Spanish words, or translations under any circumstances.
 - Weave in every detail naturally, in the singer's own voice. Keep their exact words for the catchphrase and the nickname.
 - Never invent facts about the people: no new names, places, jobs or events.
-${couple
+${ours
+    ? `- Use the name "${name}" at least three times, and sing both names together as "${pair}" once in the [Chorus] and once in the outro.`
+    : couple
     ? `- Use BOTH names, "${name}" and "${partner}", at least three times each: together as "${couple}" twice in the [Chorus] and once in the outro, and each name at least once in the [Verse]. Never leave either name out.`
     : `- Use the name "${name}" at least four times: twice in the [Chorus], once in the [Verse] and once in the outro.`}
-${wish ? `- This is a ${occasion.toLowerCase()} song, so it must wish them. Sing the line "${wish}" word for word, exactly as written, once in the [Chorus], and make it the whole outro line too.
+${wish ? `- This is a ${occasion === 'New Year' ? 'New Year' : occasion === 'Custom celebration' ? 'celebration' : occasion.toLowerCase()} song, so it must wish them. Sing the line "${wish}" word for word, exactly as written, once in the [Chorus], and make it the whole outro line too.
 ` : ''}${story.songLine ? `- The singer wants this line in the song, in their own words: "${story.songLine}". Sing it once in the [Chorus], word for word if it fits the rhythm; otherwise change as few words as possible, keeping its meaning and its key words.
-` : ''}${story.milestone ? `- The milestone is "${story.milestone}". Congratulate them on it plainly: name it in full once in the [Verse], and once more in the [Chorus] in a short, singable line ("Congratulations on your ${story.milestone.charAt(0).toLowerCase() + story.milestone.slice(1)}", or shorter, e.g. "your promotion" for "Promotion to Head of Design"). Keep their words for it, and don't add details about it that weren't given.
-` : ''}- Every section needs at least one line that could only be about ${couple || name}. No stock party lines ("raise a glass", "hooray", "special day", "shine so bright").
+` : ''}${story.milestone ? `${occasion === 'Custom celebration'
+    ? `- They're celebrating "${story.milestone}". Name it plainly once in the [Verse] and once more in the [Chorus] in a short, singable line. Congratulate them only if it's an achievement or a big life moment; for a festival, a party or anything else, celebrate it in words that suit it. Keep their words for it, and don't add details about it that weren't given.`
+    : `- The milestone is "${story.milestone}". Congratulate them on it plainly: name it in full once in the [Verse], and once more in the [Chorus] in a short, singable line ("Congratulations on your ${story.milestone.charAt(0).toLowerCase() + story.milestone.slice(1)}", or shorter, e.g. "your promotion" for "Promotion to Head of Design"). Keep their words for it, and don't add details about it that weren't given.`}
+` : ''}- Every section needs at least one line that could only be about ${pair || name}. No stock party lines ("raise a glass", "hooray", "special day", "shine so bright").
 - Lines of 6 to 9 syllables with a steady rhythm, rhyming at the line ends where it feels natural.
 - Original lines only; don't quote or imitate existing songs.${story.avoid ? `\n- Leave out completely: ${story.avoid}.` : ''}
 

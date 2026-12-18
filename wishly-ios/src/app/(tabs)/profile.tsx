@@ -9,13 +9,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSession } from '@/api/session'
 import { ScrollHeader, useScrollHeader } from '@/components/glass'
 import { ChevronRightIcon } from '@/components/icons'
-import { OfferStrip } from '@/components/Offer'
+import { GARLAND_ROOM, Garland } from '@/components/Season'
 import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
 import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
 import { useInstall } from '@/lib/pwa'
 import { useWallet } from '@/lib/wallet'
+import { merry } from '@/lib/season'
 import { colors, type, shade } from '@/theme'
 import { usePageStyle } from '@/lib/layout'
 
@@ -41,7 +42,7 @@ export default function Profile() {
 
   const restore = async () => {
     const found = await wallet.restore().catch(() => false)
-    Alert.alert(found ? 'Purchases restored' : 'Nothing to restore', found ? 'Your plan and songs are back.' : 'We couldn’t find a Wishly plan or song bought with this Apple Account.')
+    Alert.alert(found ? 'Purchases restored' : 'Nothing to restore', found ? 'Your songs are back.' : 'We couldn’t find a Wishly song bought with this Apple Account.')
   }
 
   const planEnds = wallet.planEnds?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -72,7 +73,7 @@ export default function Profile() {
   const deleteForGood = () =>
     Alert.alert(
       'Delete your account?',
-      'This deletes your account and every song in it. Gift links you’ve sent will stop working. This can’t be undone.\n\nIf you have a plan, Apple keeps charging for it until you cancel it in Settings → your name → Subscriptions.',
+      'This deletes your account and every song in it. Gift links you’ve sent will stop working. This can’t be undone.' + (plan ? '\n\nApple keeps charging for your plan until you cancel it in Settings → your name → Subscriptions.' : ''),
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -91,9 +92,10 @@ export default function Profile() {
       <ScrollView
         onScroll={header.onScroll}
         scrollEventThrottle={header.scrollEventThrottle}
-        contentContainerStyle={[{ paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
+        contentContainerStyle={[{ paddingTop: insets.top + 16 + GARLAND_ROOM, paddingHorizontal: 20, paddingBottom: tabBar + 32 }, page]}
         scrollIndicatorInsets={{ bottom: tabBar }}
       >
+        <Garland top={insets.top} />
         <Title size={34}>Profile</Title>
 
         {user ? (
@@ -110,31 +112,13 @@ export default function Profile() {
         ) : (
           <View style={{ marginTop: 16, padding: 18, borderRadius: 22, backgroundColor: colors.surface }}>
             <Text style={[type.bold, { fontSize: 19, color: colors.text }]}>Your songs, on any device.</Text>
-            <Body muted size={14} style={{ marginTop: 4 }}>Sign in to keep every song you make.</Body>
+            <Body muted size={14} style={{ marginTop: 4 }}>{merry('Sign in so Santa knows where to deliver 🎅', 'Sign in to keep every song you make.')}</Body>
             <Button label="Sign in" size="md" onPress={() => router.push('/sign-in')} style={{ marginTop: 14 }} />
           </View>
         )}
 
-        <OfferStrip startsSong />
-
-        <Section title="Your plan">
-          <Row
-            label={plan ? `${plan.name} plan` : 'No plan'}
-            detail={plan ? `${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}` : 'See plans'}
-            onPress={() => router.push('/plans')}
-          />
-          {wallet.singles > 0 && <Row label="Single songs" detail={`${wallet.singles} to use`} onPress={() => router.push('/plans')} />}
-          {plan && wallet.planSource === 'apple' && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
-          {/* A website plan (Razorpay): cancelled here, at the end of the period paid for. */}
-          {plan && wallet.planSource === 'razorpay' && (wallet.planCancelled
-            ? <Row label="Plan cancelled" detail={`ends ${planEnds}`} onPress={() => router.push('/plans')} />
-            : <Row label="Cancel plan" detail={`renews ${planEnds}`} onPress={cancelPlan} />)}
-          {!web && <Row label="Restore purchases" onPress={restore} />}
-          {wallet.isTest && (wallet.plan || wallet.singles > 0) ? <Row label="Clear test purchases" onPress={() => wallet.resetTest()} /> : null}
-        </Section>
-
         <Section title="Your songs">
-          <Row label="My songs" onPress={() => router.navigate('/songs')} />
+          <Row label="My songs" onPress={() => router.push('/songs')} />
           <Row label="Start a new song" onPress={() => router.navigate('/create')} />
           {installer.kind === 'prompt' && <Row label="Install Wishly" detail="Add to home screen" onPress={() => { installer.install().catch(() => {}) }} />}
           {installer.kind === 'ios' && (
@@ -142,11 +126,31 @@ export default function Profile() {
           )}
         </Section>
 
+        {/* Monthly and yearly are no longer sold, on the iPhone or the website
+            (Kakuli, 18 Dec 2026); someone who already has one still sees it,
+            and can manage it: Apple's in Settings, a website plan here. */}
+        <Section title="Purchases">
+          {plan && (
+            <Row
+              label={`${plan.name} plan`}
+              detail={`${wallet.planSongsLeft} of ${SONGS_PER_MONTH} left · refills ${refill}`}
+              onPress={() => (wallet.planSource === 'apple' ? Linking.openURL('https://apps.apple.com/account/subscriptions') : router.navigate('/create'))}
+            />
+          )}
+          <Row label="One song" detail={wallet.singles > 0 ? `${wallet.singles} to use` : wallet.price('song').label} onPress={() => (wallet.singles > 0 ? router.navigate('/create') : router.push('/plans'))} />
+          {plan && wallet.planSource === 'apple' && <Row label="Manage subscription" detail="Apple" onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')} />}
+          {plan && wallet.planSource === 'razorpay' && (wallet.planCancelled
+            ? <Row label="Plan cancelled" detail={`ends ${planEnds}`} onPress={() => Alert.alert('Plan cancelled', `Your plan stays active until ${planEnds}.`)} />
+            : <Row label="Cancel plan" detail={`renews ${planEnds}`} onPress={cancelPlan} />)}
+          {!web && <Row label="Restore purchases" onPress={restore} />}
+          {wallet.isTest && (wallet.plan || wallet.singles > 0) ? <Row label="Clear test purchases" onPress={() => wallet.resetTest()} /> : null}
+        </Section>
+
         {!web && <Section title="Settings">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: shade(0.06) }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.regular, { fontSize: 16, color: colors.text }]}>Reminders and offers</Text>
-              <Text style={[type.regular, { marginTop: 2, fontSize: 13, color: colors.muted }]}>Birthdays, Christmas, Valentine’s, and first-time offers</Text>
+              <Text style={[type.regular, { marginTop: 2, fontSize: 13, color: colors.muted }]}>Birthdays, Christmas, Valentine’s, and offers</Text>
             </View>
             <Switch
               value={reminders}

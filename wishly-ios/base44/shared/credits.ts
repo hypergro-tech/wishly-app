@@ -24,6 +24,7 @@ type Purchase = {
   source?: 'apple' | 'razorpay'
   cancelled?: boolean
   used_by_order?: string | null
+  with_code?: boolean // bought with an offer code
 }
 
 // Months since `since`, counting the start day: the 20th to the 19th is month 0.
@@ -42,7 +43,7 @@ function addMonths(since: string, n: number) {
 // deno-lint-ignore no-explicit-any
 type Admin = any
 
-async function purchasesOf(admin: Admin, buyer: string): Promise<Purchase[]> {
+export async function purchasesOf(admin: Admin, buyer: string): Promise<Purchase[]> {
   return ((await admin.entities.Purchase.filter({ buyer })) || []).filter((p: Purchase) => !p.revoked)
 }
 
@@ -81,7 +82,7 @@ export async function creditsOf(admin: Admin, buyer: string) {
     plan_songs_left: planSongsLeft,
     singles,
     songs_left: planSongsLeft + singles,
-    // Has paid before (not counting refunds): no first-time offer.
+    // Has paid before (not counting refunds).
     bought_before: purchases.length > 0,
   }
 }
@@ -109,6 +110,7 @@ export async function savePurchase(admin: Admin, buyer: string, t: Transaction) 
     purchased_at: new Date(t.purchaseDate).toISOString(),
     expires_at: t.expiresDate ? new Date(t.expiresDate).toISOString() : null,
     revoked: Boolean(t.revocationDate),
+    with_code: t.offerType === 3, // Apple's number for an offer code
   }
   if (!existing) return admin.entities.Purchase.create(fields)
   if (existing.buyer !== buyer) throw new Error('This purchase belongs to another Wishly account')
