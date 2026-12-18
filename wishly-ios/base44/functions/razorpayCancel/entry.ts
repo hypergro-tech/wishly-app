@@ -6,7 +6,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57'
 
 import { creditsOf, purchasesOf } from '../../shared/credits.ts'
-import { offerFor } from '../../shared/offer.ts'
+import { offerState } from '../../shared/offer.ts'
 import { PaymentError, api, buyersSubscription, markPlanCancelled, type RazorpaySubscription } from '../../shared/razorpay.ts'
 
 export default async function (req: Request) {
@@ -26,7 +26,7 @@ export default async function (req: Request) {
     }
     await markPlanCancelled(admin, id)
     const credits = await creditsOf(admin, user.email)
-    return Response.json({ ...credits, offer: offerFor(await purchasesOf(admin, user.email)) })
+    return Response.json({ ...credits, ...offerState(await purchasesOf(admin, user.email)) })
   } catch (error) {
     const status = error instanceof PaymentError ? error.status : 500
     console.error('razorpayCancel failed', String((error as Error).message ?? error))

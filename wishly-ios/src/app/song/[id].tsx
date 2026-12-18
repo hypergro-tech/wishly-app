@@ -12,6 +12,7 @@ import Cover from '@/components/Cover'
 import { DownloadIcon, EmailIcon, InstagramIcon, LinkIcon, MessageIcon, MoreIcon, WhatsAppIcon } from '@/components/icons'
 import { Burst, Glow, Squish } from '@/components/motion'
 import { BigPlay, LyricView, Scrubber, SkipButton, useFollowLyrics } from '@/components/playback'
+import { GARLAND_DROP, Garland } from '@/components/Season'
 import { SongFeedback } from '@/components/SongFeedback'
 import { Accent, Body, Button, Card, CheckCircle, Chip, Eyebrow, Footer, say, success, tap } from '@/components/ui'
 import { MOODS, OCCASION_TONES } from '@/lib/catalog'
@@ -151,7 +152,9 @@ function Writing({ order, demo }: { order: Order; demo: ReactNode }) {
     ['Ready', 'next'],
   ]
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 40 }, page]}>
+      {/* The gold ribbon, bow and snow over Christmas, as on Review (Kakuli, 18 Dec 2026). */}
+      <Garland />
       {/* The song's own artwork from the start, the same one it keeps when
           it's ready and on the gift page. The title isn't written yet, so
           the cover carries their name. */}
@@ -237,7 +240,8 @@ function Check({ order }: { order: Order }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 32 }, page]}>
+      <Animated.ScrollView {...follow.scrollProps} contentContainerStyle={[{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 32 }, page]}>
+        <Garland />
         <Header order={order} size={240} celebrate={celebrate} />
 
         <View style={{ marginTop: 18, marginHorizontal: 12 }}>
@@ -367,7 +371,9 @@ function Give({ order }: { order: Order }) {
   const ribbon = sent ? <Ribbon width={320} draw /> : opened ? <Ribbon width={320} /> : null
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 40 }, page]}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[{ paddingTop: GARLAND_DROP, paddingHorizontal: 16, paddingBottom: 40 }, page]}>
+      {/* The gold ribbon, bow and snow over Christmas, as on Review (Kakuli, 18 Dec 2026). */}
+      <Garland />
       <Header order={order} size={220} badge={<Chip label={opened ? 'Given' : 'Ready to give'} bg={colors.mint} />} ribbon={ribbon} />
 
       <Card style={{ marginTop: 22 }}>

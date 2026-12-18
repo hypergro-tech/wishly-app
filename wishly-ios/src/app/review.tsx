@@ -101,8 +101,18 @@ export default function Review() {
   async function pay(buyer: User, how: 'buy' | 'code') {
     // The count lives on the backend once Apple's store is on: check it now
     // that they're signed in.
-    if (!wallet.isTest) await wallet.refresh()
+    const fresh = wallet.isTest ? null : await wallet.refresh()
     if (wallet.songsLeft > 0) return place(buyer)
+    // The offer always shows, but the code works once per person (Kakuli,
+    // 18 Dec 2026): if they've used it, say so and offer the full price.
+    if (how === 'code' && (fresh?.offer_used ?? wallet.offerUsed)) {
+      Alert.alert(
+        `You’ve already used ${wallet.offer?.code ?? 'this code'}`,
+        `It works once per person. You can still make this song for ${full}.`,
+        [{ text: 'Not now', style: 'cancel' }, { text: `Pay ${full}`, onPress: () => { pay(buyer, 'buy') } }],
+      )
+      return
+    }
     // The website: the card payment page (it asks them to agree the song is
     // made straight away), then the song is placed.
     if (wallet.web) {

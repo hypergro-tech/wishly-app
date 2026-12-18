@@ -1,5 +1,6 @@
 // The song and message behind a gift link, for the person receiving it.
-// POST { token, opened? } -> { name, names, title, occasion, cover, audio_url, sections, message, from_name }
+// POST { token, opened? } -> { name, names, title, occasion, relationship, cover, audio_url, sections, message, from_name }
+// `relationship` picks the gift page's people photo, as in the app.
 // `names` is one name, or both of an anniversary couple; `name` joins them
 // ("Rebel & George"). `cover` is which of the five artworks the song shows.
 // Anyone with the link may call it, so it returns only what the gift page
@@ -27,6 +28,7 @@ export default async function (req: Request) {
       names: honourees(order.recipient).map((h) => h.name),
       title: order.song.title,
       occasion: order.occasion,
+      relationship: order.recipient?.relationship ?? '',
       cover: coverIndex(order as { id: string; cover?: number }),
       audio_url: order.song.audio_url,
       sections: order.song.sections,

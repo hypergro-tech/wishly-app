@@ -101,6 +101,22 @@
     .made a { color: #143438; font-weight: 700; }
     .made .get-app { display: inline-block; margin-top: 14px; padding: 12px 20px; border-radius: 999px; background: #143438; color: #FFF5EB; text-decoration: none; font-size: 15px; }
 
+
+    /* Christmas (1–25 Dec, like the app): red paper at the top with falling snow,
+       and the gold ribbon and bow across it (Kakuli, 18 Dec 2026). */
+    .xtop { position: absolute; top: 0; left: 0; right: 0; height: calc(44px + var(--rib) * 0.95); overflow: hidden; pointer-events: none; --rib: min(34.6vw, 190px); }
+    .xtop .paper { position: absolute; top: 0; left: 0; right: 0; height: calc(44px + var(--rib) * 0.49); background: #8E1B21; }
+    .xtop .ribbon { position: absolute; top: 44px; left: 0; width: 100%; height: var(--rib); object-fit: cover; }
+    .xtop i { position: absolute; top: -8px; border-radius: 50%; background: #FFFFFF; animation: xfall linear infinite; }
+    @keyframes xfall { 0% { transform: translate(0, 0); opacity: 0 } 10% { opacity: .85 } 85% { opacity: .85 } 100% { transform: translate(var(--dx), calc(44px + var(--rib) * 0.5)); opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { .xtop i { display: none } }
+    body.xmas .gift-top { position: relative; z-index: 1; }
+    body.xmas main { position: relative; padding-top: calc(var(--rib, min(34.6vw, 190px)) * 0.95 + 36px) !important; }
+    body.xmas .gift .logo, body.xmas main > .logo { position: absolute; top: 12px; left: 20px; color: #FFF5EB; z-index: 2; }
+    body.xmas main > .logo span { color: #FFE07A; }
+    body.xmas .hello { margin-top: 6px; }
+    body.xmas .hello .from-us span { color: #B3161E; }
+    body.xmas .play { background: #B3161E; color: #FFFFFF; box-shadow: 0 8px 20px rgba(179,22,30,0.35); }
     /* The homepage (trywishly.co): shown for any address that isn't a gift
        link or a sign-in hand-off, so old links land somewhere useful.
        Mobile first; wider layouts from 720px and 1024px. Everything here is
@@ -653,8 +669,45 @@
         })
       }
 
+      // A photo of people like the ones the song is for, celebrating that occasion.
+      // Keep in step with src/lib/peopleCovers.ts in the app.
+      function peopleCover(occasion, relationship) {
+        var group = ['Partner', 'Couple'].indexOf(relationship) >= 0 ? 'couple'
+          : ['Parent', 'Grandparent', 'Child'].indexOf(relationship) >= 0 ? 'family' : 'friends'
+        switch (occasion) {
+          case 'Anniversary': return 'anniversary-couple'
+          case "Valentine's Day": return 'valentine-couple'
+          case 'Wedding': return 'wedding-couple'
+          case "Mother's Day": return 'mother-family'
+          case "Father's Day": return 'father-family'
+          case 'Remembrance': return 'remember-family'
+          case 'Christmas': return 'christmas-' + group
+          case 'New Year': return 'newyear-' + group
+          case 'Birthday': return 'birthday-' + group
+          default: return 'celebrate-' + group
+        }
+      }
+
+      // Christmas, 1–25 Dec 2026 on the visitor's own clock, as in the app (src/lib/season.ts).
+      function christmasTop() {
+        var now = new Date()
+        if (!(now >= new Date(2026, 11, 1) && now < new Date(2026, 11, 26))) return
+        document.body.classList.add('xmas')
+        var top = document.createElement('div'); top.className = 'xtop'; top.setAttribute('aria-hidden', 'true')
+        top.innerHTML = '<div class="paper"></div>'
+        for (var i = 0; i < 26; i++) {
+          var f = document.createElement('i'), size = 3 + (i * 7) % 4
+          f.style.cssText = 'left:' + ((i * 37) % 100) + '%;width:' + size + 'px;height:' + size + 'px;--dx:' + ((i % 2 ? 1 : -1) * (8 + i % 4 * 4)) + 'px;animation-duration:' + (8 + (i * 5) % 8) + 's;animation-delay:-' + ((i * 3.1) % 9) + 's'
+          top.appendChild(f)
+        }
+        var rib = document.createElement('img'); rib.className = 'ribbon'; rib.src = '/season/red-ribbon.png'; rib.alt = ''
+        top.appendChild(rib)
+        document.body.insertBefore(top, document.body.firstChild)
+      }
+
       function showGift(token) {
         document.body.className = 'gift'
+        christmasTop()
         document.getElementById('home').hidden = true
         document.getElementById('gift').hidden = false
         var $ = function (id) { return document.getElementById(id) }
@@ -671,9 +724,8 @@
             $('cover-for').innerHTML = ''
             $('cover-for').append('for ' + g.name + ' · wishly')
             var dot = document.createElement('span'); dot.textContent = '.'; $('cover-for').appendChild(dot)
-            // The same artwork the song has in the app (0–4).
-            var art = (typeof g.cover === 'number' ? g.cover : 0) % 5
-            $('cover').style.backgroundImage = 'url(/covers/cover' + (art + 1) + '.jpg)'
+            // The same people photo the song has in the app (src/lib/peopleCovers.ts).
+            $('cover').style.backgroundImage = 'url(/covers/people/' + peopleCover(g.occasion || '', g.relationship || '') + '.jpg)'
             $('for').textContent = 'A song for ' + g.name
             greet(g)
             if (g.message) {

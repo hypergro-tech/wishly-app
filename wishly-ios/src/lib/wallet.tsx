@@ -22,6 +22,7 @@ import { adPurchase } from '@/lib/adEvents'
 import { useSession } from '@/api/session'
 import { CURRENCY, SONGS_PER_MONTH, formatPrice, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
+import { offerAmount, priceLike } from '@/lib/offerPrices'
 import { rememberOffer } from '@/lib/reminders'
 
 // expo-iap is native code: only in the iPhone app, never the web preview.
@@ -66,8 +67,10 @@ type Credits = {
   singles: number
   songs_left: number
   bought_before?: boolean
-  // The discount to show (base44/shared/offer.ts), or null.
+  // The discount to show (base44/shared/offer.ts), or null. It shows even after
+  // they've used it; `offer_used` says they have, so the code won't apply again.
   offer?: Offer | null
+  offer_used?: boolean
 }
 
 // An App Store offer code for one song. `ends` is when it stops (an ISO time).
@@ -135,7 +138,7 @@ type Wallet = {
   isTest: boolean // test purchases on this phone, not Apple
   web: boolean // the website: Razorpay, one song at a time, no Apple
   launched: boolean // the backend's launch switch: real purchases only
-  refresh: () => Promise<void>
+  refresh: () => Promise<Credits | null>
   // What to do once a purchase on the plans screen goes through.
   setAfterPurchase: (fn: (() => void) | null) => void
   runAfterPurchase: () => void
@@ -147,6 +150,8 @@ type Wallet = {
   // What the song costs with the code ("$2"), or null where Apple's own
   // rounding could make it differ a little from this sum.
   offerPrice: string | null
+  // They've used the offer already: it still shows, but the code won't apply again.
+  offerUsed: boolean
   // One song with the offer code: copies the code, opens Apple's code sheet,
   // and resolves once the song is paid for.
   redeemSong: () => Promise<void>
@@ -178,9 +183,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     // Signed out, getCredits still says whether Wishly is launched.
-    if (!realSongs) return // demo mode: test purchases only
+    if (!realSongs) return null // demo mode: test purchases only
     const next = await call('getCredits').catch(() => null)
     setCredits(next)
+    return next as Credits | null
   }, [])
 
   // Records a purchase Apple reports (a new one, a renewal, or a restore)
@@ -368,7 +374,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   async function spendSong() {
     // With Apple's store or the website's payments the backend spends the
     // song (startSong); just recount.
-    if (payOn) return refresh()
+    if (payOn) { await refresh(); return }
     const w = latest.current
     if (w.plan && planSongsLeft(w) > 0) {
       const month = planMonth(w.plan.since)
@@ -382,7 +388,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   // Real purchases: Apple's store in the iPhone app, Razorpay on the website.
   const payOn = storeOn || WEB_PAY
   // The reminders mention the code only while it's theirs to use.
-  const offerNow = payOn && credits?.required === true ? credits.offer ?? null : null
+  // Reminders only mention the code while it still works for them.
+  const offerNow = payOn && credits?.required === true && !credits.offer_used ? credits.offer ?? null : null
   const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}:${offerNow.ends ?? ''}` : ''
   useEffect(() => {
     if (credits) rememberOffer(offerNow)
@@ -421,7 +428,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     },
     price: (id) => prices[id] ?? usPrice(id),
     offer,
-    offerPrice: offer && songPrice.amount != null && songPrice.currency === CURRENCY ? formatPrice(Math.round(songPrice.amount * (100 - offer.percent)) / 100) : null,
+    offerUsed: Boolean(real && launched && credits.offer_used),
+    // Each country's own offer price, as Apple will charge it (lib/offerPrices).
+    offerPrice: offer && songPrice.amount != null ? (() => {
+      const n = offerAmount(offer.code, songPrice.currency, songPrice.amount, offer.percent)
+      return n == null ? null : songPrice.currency === CURRENCY && Number.isInteger(n) ? formatPrice(n) : priceLike(songPrice.label, n) ?? formatPrice(n, songPrice.currency)
+    })() : null,
     redeemSong,
   }
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>

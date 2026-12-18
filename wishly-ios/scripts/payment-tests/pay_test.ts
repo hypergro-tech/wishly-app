@@ -108,7 +108,13 @@ Deno.test('paid: good signature saves one song (capturing it), and credits show 
   const body = await res.json()
   assertEquals(res.status, 200, JSON.stringify(body))
   assertEquals(body.singles, 1)
-  assertEquals(body.offer, null) // the offer is used (or over): no second one
+  // The offer still shows (Kakuli, 18 Dec 2026), but it's marked used: no second discount.
+  assertEquals(body.offer, OFFER)
+  assertEquals(body.offer_used, Boolean(OFFER))
+  if (OFFER) {
+    const again = await (await order(post({ product: 'song' }))).json()
+    assertEquals(again.offer, null) // the second order is the full price
+  }
   assert(rz.calls.includes(`POST /payments/${p.id}/capture`))
   assertEquals(db.Purchase.rows.length, 1)
   const row = db.Purchase.rows[0]

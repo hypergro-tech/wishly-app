@@ -160,6 +160,35 @@ export default function Home() {
           {HOME_EXAMPLES.map((e) => <ExampleTile key={e.id} example={e} />)}
         </View>
 
+        {/* Santa's card, for everyone over Christmas (Kakuli, 18 Dec 2026: "to all it needs to be shown").
+            With the offer it's the price deal; otherwise a fun nudge to make a song. */}
+        {CHRISTMAS && (
+          <Squish ph-label="Home: Santa card"
+            accessibilityRole="button"
+            accessibilityLabel={wallet.offer && wallet.offerPrice
+              ? `Christmas offer: ${wallet.offerPrice} a song instead of ${wallet.price('song').label}, with code ${wallet.offer.code}. One correction round included.`
+              : 'Ho ho ho! Make a Christmas song for someone you love.'}
+            to={0.97}
+            onPress={() => { tap(); startFor('Christmas') }}
+            style={{ marginTop: 24, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: RED ? colors.cta : colors.coral, alignItems: 'center' }}
+          >
+            <Text style={[type.script, { fontSize: 22, color: RED ? colors.cta : colors.coral }]}>{wallet.offer && wallet.offerPrice ? 'Ho ho ho! Santa’s deal' : 'Ho ho ho!'}</Text>
+            {wallet.offer && wallet.offerPrice ? (
+              <>
+                <Text style={[type.bold, { marginTop: 2, fontSize: 16, color: colors.onPage, textAlign: 'center' }]}>
+                  🎄 <Text style={{ textDecorationLine: 'line-through', fontWeight: '400', color: colors.onPageMuted }}>{wallet.price('song').label}</Text> {wallet.offerPrice} a song with {wallet.offer.code} 🎁
+                </Text>
+                <Text style={[type.regular, { marginTop: 3, fontSize: 13, color: colors.onPageMuted, textAlign: 'center' }]}>One free correction in the stocking too</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[type.bold, { marginTop: 2, fontSize: 16, color: colors.onPage, textAlign: 'center' }]}>🎅 Santa’s elves are ready to sing 🎁</Text>
+                <Text style={[type.regular, { marginTop: 3, fontSize: 13, color: colors.onPageMuted, textAlign: 'center' }]}>Make a Christmas song for someone you love</Text>
+              </>
+            )}
+          </Squish>
+        )}
+
         {/* The offer (components/Offer) outside Christmas, while it's theirs to use. */}
         <OfferCard style={{ marginHorizontal: 16 }} />
 
@@ -179,16 +208,7 @@ export default function Home() {
                 </View>
               ))}
             </View>
-            {CHRISTMAS && wallet.offer && wallet.offerPrice ? (
-              // A playful Christmas price line (Kakuli, 18 Dec 2026).
-              <View accessible accessibilityLabel={`Christmas offer: ${wallet.offerPrice} a song instead of ${wallet.price('song').label}, with code ${wallet.offer.code}. One correction round included.`} style={{ marginTop: 14, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: RED ? colors.cta : colors.coral, alignItems: 'center' }}>
-                <Text style={[type.script, { fontSize: 20, color: RED ? colors.cta : colors.coral }]}>Ho ho ho! Santa’s deal</Text>
-                <Text style={[type.bold, { marginTop: 2, fontSize: 16, color: colors.onPage }]}>
-                  🎄 <Text style={{ textDecorationLine: 'line-through', fontWeight: '400', color: colors.onPageMuted }}>{wallet.price('song').label}</Text> {wallet.offerPrice} a song with {wallet.offer.code} 🎁
-                </Text>
-                <Text style={[type.regular, { marginTop: 3, fontSize: 13, color: colors.onPageMuted }]}>One free correction in the stocking too</Text>
-              </View>
-            ) : (
+            {!CHRISTMAS && (
               <Body size={13} style={{ marginTop: 12, marginHorizontal: 20, color: colors.onPageMuted }}>
                 {wallet.price('song').label} a song · one correction round included
               </Body>

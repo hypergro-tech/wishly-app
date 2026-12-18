@@ -40,7 +40,10 @@ export default function Payment() {
   // A filled-in song waiting on payment: the reminders say so if they leave.
   useEffect(() => { if (name) reachedPayment() }, [name])
   const price = wallet.price('song').label
-  const { offer, offerPrice } = wallet
+  const { offer, offerUsed } = wallet
+  // The website takes the offer off only while it's theirs to use; after that the
+  // card is charged the full price, so show that (the offer itself still shows).
+  const offerPrice = wallet.web && offerUsed ? null : wallet.offerPrice
   const treat = everydayTreat(wallet.price('song').currency)
   // The website: no Apple code box; the backend takes the offer off the price.
   const web = wallet.web
@@ -48,6 +51,12 @@ export default function Payment() {
 
   // `code`: Apple's code sheet, with the code copied. Otherwise the full price.
   async function pay(how: 'buy' | 'code') {
+    // The code works once per person (Kakuli, 18 Dec 2026).
+    if (how === 'code' && offerUsed) {
+      Alert.alert(`You’ve already used ${offer?.code ?? 'this code'}`, `It works once per person. You can still buy a song for ${price}.`,
+        [{ text: 'Not now', style: 'cancel' }, { text: `Pay ${price}`, onPress: () => { pay('buy') } }])
+      return
+    }
     const about = how === 'code' ? { plan: 'song', code: true } : { plan: 'song' }
     setBusy(how)
     track('purchase_started', about)
@@ -130,7 +139,7 @@ export default function Payment() {
             {treat ? <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: -2 }]}>{treat}</Text> : null}
             {offer ? (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{offer.percent}% off{web ? ', already taken off' : ''}</Text>
+                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{web && offerUsed ? `${offer.code} already used (once per person)` : `${offer.percent}% off${web ? ', already taken off' : ''}`}</Text>
                 {web ? null : <CodeTag code={offer.code} size={11} />}
               </View>
             ) : null}
