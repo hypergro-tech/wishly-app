@@ -42,7 +42,11 @@ export async function hasPreview(): Promise<boolean> {
 
 export const forgetPreview = () => AsyncStorage.removeItem(KEY).catch(() => {})
 
-export class PreviewError extends Error {}
+// `network`: the answer never arrived (no connection, or iOS cut the request
+// off while the app was in the background), so trying again can work.
+export class PreviewError extends Error {
+  constructor(message: string, readonly network = false) { super(message) }
+}
 
 export async function writePreview(b: Brief, rewrites = 0): Promise<Preview> {
   if (!realSongs) throw new PreviewError('Lyrics previews need the Wishly backend.')
@@ -51,8 +55,8 @@ export async function writePreview(b: Brief, rewrites = 0): Promise<Preview> {
     data = (await b44().functions.invoke('previewLyrics', { install: await installId(), brief: b })).data
   } catch (e) {
     // A refusal from the backend (too many tries, missing details) carries its own words.
-    const said = (e as { response?: { data?: { error?: string } } })?.response?.data?.error
-    throw new PreviewError(said || 'We couldn’t write the lyrics just now. Check your connection and try again.')
+    const res = (e as { response?: { status?: number; data?: { error?: string } } })?.response
+    throw new PreviewError(res?.data?.error || 'We couldn’t write the lyrics just now. Check your connection and try again.', !res?.status)
   }
   if (!data?.id || !data.sections?.length) throw new PreviewError(data?.error || 'We couldn’t write the lyrics just now. Try again in a moment.')
   const p: Preview = { id: data.id, title: data.title ?? '', sections: data.sections, key: briefKey(b), rewrites }
