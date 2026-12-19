@@ -227,7 +227,7 @@ First TestFlight build, once you're on the Apple Developer team as Admin:
 runs the `deleteAccount` function, which deletes the buyer's orders (so gift links stop
 working) and their Base44 user. Base44 keeps a removed user in "Recently deleted" for 30 days.
 
-## Google Cloud backend and the website (trywishly.co/app)
+## Google Cloud backend and the website (app.trywishly.co)
 
 Wishly is moving off Base44 to its own backend on Google Cloud (project
 `hypergro-deployment-vibes`, region `us-central1`). The website runs on it now; the iPhone app
@@ -287,7 +287,7 @@ storage.
   directly. All save to the `Purchase` entity (`source: 'razorpay'`), like Apple's. Before
   paying, the buyer ticks that the song is made straight away (needed for the no-refund policy
   in the UK/EU; see `site/refund.html`). While on test keys only `RAZORPAY_TEST_BUYERS` can pay.
-  Razorpay webhook (test and live mode each): `https://trywishly.web.app/api/fn/razorpayWebhook`,
+  Razorpay webhook (test and live mode each): `https://trywishly.co/api/fn/razorpayWebhook` (the old `https://trywishly.web.app/...` address also still works),
   events `payment.captured`, `order.paid`, `refund.processed`, `payment.dispute.lost`,
   `subscription.charged`, `subscription.cancelled`, `subscription.completed`.
 - **Tests:** `deno test -A --no-check --config scripts/payment-tests/deno.json scripts/payment-tests/pay_test.ts`
