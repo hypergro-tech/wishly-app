@@ -8,20 +8,33 @@ export const cleanKey = (key?: string) => key?.trim().replace(/^["']|["']$/g, ''
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models'
 const ARGON = 'gemini-4-argon'
 
-async function post(url: string, body: BodyInit, headers: Record<string, string>) {
+// `timeoutMs` (optional) gives up on an answer that hasn't come by then and
+// tries again, as for a server error. Without it a call waits as long as it
+// takes (Lyria can take minutes). `attempts` is how many tries in all.
+type CallOpts = { timeoutMs?: number; attempts?: number }
+
+async function post(url: string, body: BodyInit, headers: Record<string, string>, opts: CallOpts = {}) {
+  const attempts = opts.attempts ?? 3
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { method: 'POST', body, headers })
+    let res: Response
+    try {
+      res = await fetch(url, { method: 'POST', body, headers, signal: opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined })
+    } catch (error) {
+      // Gemini sometimes never answers (a preview once waited five minutes, 20 Dec 2026).
+      if ((error as Error)?.name !== 'TimeoutError' || attempt >= attempts) throw error
+      continue
+    }
     if (res.ok) return res.json()
     // Their servers sometimes fail for a moment; try again before giving up.
-    if (res.status < 500 || attempt === 3) throw new Error(`${new URL(url).host} ${res.status}: ${(await res.text()).slice(0, 300)}`)
-    await new Promise((r) => setTimeout(r, 4000 * attempt))
+    if (res.status < 500 || attempt >= attempts) throw new Error(`${new URL(url).host} ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    await new Promise((r) => setTimeout(r, opts.timeoutMs ? 1000 : 4000 * attempt))
   }
 }
 
-const gemini = (model: string, key: string, text: string, config: object, extra: object[] = []) =>
+const gemini = (model: string, key: string, text: string, config: object, extra: object[] = [], opts: CallOpts = {}) =>
   post(`${GEMINI}/${model}:generateContent?key=${key}`,
     JSON.stringify({ contents: [{ role: 'user', parts: [...extra, { text }] }], generationConfig: config }),
-    { 'Content-Type': 'application/json' })
+    { 'Content-Type': 'application/json' }, opts)
 
 const textOf = (res: { candidates?: { content?: { parts?: { text?: string }[] } }[] }) =>
   (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')
@@ -45,7 +58,7 @@ Return JSON with:
 // name has to be heard, so it must come up often (Base44's own AI used it once
 // or twice per song, and uses a Base44 credit each time).
 // `name` is one name, or a couple's two names for an anniversary.
-export async function writeLyrics(prompt: string, schema: object, name: string | string[], key: string) {
+export async function writeLyrics(prompt: string, schema: object, name: string | string[], key: string, opts: CallOpts = {}) {
   const names = Array.isArray(name) ? name : [name]
   const use = names.length > 1
     ? `Use both names, ${names.map((n) => `"${n}"`).join(' and ')}, at least three times each`
@@ -54,7 +67,7 @@ export async function writeLyrics(prompt: string, schema: object, name: string |
 
 ${use}, in no more than 100 words, all in English. Reply only with JSON matching this schema:
 ${JSON.stringify(schema)}`
-  const res = await gemini(ARGON, key, ask, { responseMimeType: 'application/json', temperature: 0.9 })
+  const res = await gemini(ARGON, key, ask, { responseMimeType: 'application/json', temperature: 0.9 }, [], opts)
   const written = JSON.parse(textOf(res))
   if (typeof written?.lyrics !== 'string') return written
   return { title: written.title, sections: parseLyrics(written.lyrics) }

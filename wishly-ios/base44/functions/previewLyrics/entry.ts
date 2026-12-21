@@ -57,7 +57,9 @@ export default async function (req: Request) {
     if (limited) return Response.json({ error: limited, code: 'rate_limited' }, { status: 429 })
 
     const { story, mood } = songInputs(brief)
-    const written = await writeSongLyrics(brief, { gemini }, { prompt: buildLyricPrompt(story, mood, story.occasion), schema: LYRICS_SCHEMA })
+    // Someone is waiting on Review. A write usually takes 25–75 s (Dec 2026), but
+    // once never came back: give up after 90 s, and skip the second write after 40 s.
+    const written = await writeSongLyrics(brief, { gemini }, { prompt: buildLyricPrompt(story, mood, story.occasion), schema: LYRICS_SCHEMA }, { timeoutMs: 90000, attempts: 1, by: Date.now() + 40000 })
     if (!written) return Response.json({ error: 'We couldn’t write the lyrics just now. Try again in a moment.' }, { status: 502 })
 
     const saved = await admin.entities.LyricPreview.create({

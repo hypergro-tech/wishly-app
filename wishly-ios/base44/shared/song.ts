@@ -111,16 +111,21 @@ function withWish(song: any, occasion: string, names: string[]) {
 // to be heard, and the song has to end by about 1:10, so lyrics with too few
 // names or over 100 words are written once more (Gemini sometimes stops at
 // three names, or runs long). Throws if Gemini can't be reached.
-export async function writeSongLyrics(order: Order, keys: Keys, lyrics: { prompt: string; schema: object }) {
+// The preview passes `quick`: each Gemini call gives up after `timeoutMs`
+// (tried `attempts` times, 2 if not said), and the second write is skipped
+// once `by` (a time in ms) has passed, so someone waiting on Review isn't left
+// waiting for minutes.
+export async function writeSongLyrics(order: Order, keys: Keys, lyrics: { prompt: string; schema: object }, quick?: { timeoutMs: number; attempts?: number; by: number }) {
   const names = honourees(order.recipient).map((p) => p.name)
   const occasion = order.occasion || ''
   // What a custom celebration or milestone celebrates, if the buyer said ("Promotion").
   const note = takesNote(occasion) ? (order.occasion_note || '').trim() : ''
   // The buyer's own line for a couple's or Christmas song, if they gave one.
   const line = names.length > 1 || occasion === 'Christmas' ? (order.song_line || '').trim() : ''
-  let written = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini)
-  if (!fits(written, names, occasion, note, line)) {
-    const again = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini).catch(() => null)
+  const opts = quick ? { timeoutMs: quick.timeoutMs, attempts: quick.attempts ?? 2 } : {}
+  let written = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini, opts)
+  if (!fits(written, names, occasion, note, line) && (!quick || Date.now() < quick.by)) {
+    const again = await writeLyrics(lyrics.prompt, lyrics.schema, names, keys.gemini, opts).catch(() => null)
     if (again?.sections?.length && score(again, names, occasion, note, line) > score(written, names, occasion, note, line)) written = again
   }
   return written?.sections?.length ? withWish(written, occasion, names) as { title?: string; sections: { label: string; lines: string[] }[] } : null
