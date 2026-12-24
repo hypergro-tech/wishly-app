@@ -3,7 +3,7 @@
 // `base44 functions deploy`; the app reads it through getCredits, so no app
 // update is needed.
 //
-// CHRISTMAS50 (Kakuli, 18 Dec 2026): half price on a song until Christmas, for
+// CHRISTMAS50 (Kakuli, 18 Dec 2026): half price on a song until 1 January, for
 // everyone, once each (Apple lets one person use a code once). The discount
 // itself is an offer code in App Store Connect with this same name, for the
 // one-song product, at half the price. WELCOME5 (5% off a first song) ended
@@ -13,7 +13,22 @@ export const OFFER = {
   code: 'CHRISTMAS50',
   percent: 50,
   starts: '2026-12-18T00:00:00Z',
-  ends: '2026-12-26T12:00:00Z', // Christmas Day is over in every US time zone
+  ends: '2027-01-02T12:00:00Z', // 1 January is over in every US time zone (extended by Kakuli, 25 Dec 2026)
+  // Set true once the App Store price itself is the half price, and false before the
+  // price goes back. From 1.0.10 the app looks at Apple's price itself: where it is
+  // already the half price it shows the code as applied and opens Apple's normal
+  // payment; anywhere else the code is pasted as before. Older iPhone apps can't tell,
+  // so this hides the offer from them: they just show Apple's (already halved) price.
+  priceHalved: false,
+}
+
+// Who is asking: `canApply` is an app version that can show the code as already
+// applied (1.0.10 on). iPhone apps before that would take half off the half price
+// and still ask for the code. The website takes the offer off itself.
+export type Asker = { canApply?: boolean; oldApp?: boolean }
+export function askerOf(req: Request, body: { applied?: boolean } | null): Asker {
+  const canApply = body?.applied === true
+  return { canApply, oldApp: !canApply && /CFNetwork|Darwin/i.test(req.headers.get('user-agent') ?? '') }
 }
 
 // The offer to SHOW: everyone sees it until it ends, even after using it
@@ -27,8 +42,10 @@ export function offerShown(now = new Date()) {
 
 // What getCredits and the payment answers send: the offer to show, and whether
 // this buyer has already used it.
-export function offerState(purchases: { with_code?: boolean; purchased_at: string }[], now = new Date()) {
-  const offer = offerShown(now)
+export function offerState(purchases: { with_code?: boolean; purchased_at: string }[], now = new Date(), asker: Asker = {}) {
+  const shown = offerShown(now)
+  if (shown && OFFER.priceHalved && asker.oldApp) return { offer: null, offer_used: false }
+  const offer = shown && asker.canApply ? { ...shown, applied: true } : shown
   return { offer, offer_used: Boolean(offer) && offerFor(purchases, now) === null }
 }
 

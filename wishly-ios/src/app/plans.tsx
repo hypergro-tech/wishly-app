@@ -40,7 +40,7 @@ export default function Payment() {
   // A filled-in song waiting on payment: the reminders say so if they leave.
   useEffect(() => { if (name) reachedPayment() }, [name])
   const price = wallet.price('song').label
-  const { offer, offerUsed } = wallet
+  const { offer, offerUsed, offerApplied: applied } = wallet
   // The website takes the offer off only while it's theirs to use; after that the
   // card is charged the full price, so show that (the offer itself still shows).
   const offerPrice = wallet.web && offerUsed ? null : wallet.offerPrice
@@ -129,8 +129,8 @@ export default function Payment() {
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
               {offerPrice ? (
                 // The old price, big enough to read, with a bold red line across it.
-                <View accessibilityLabel={`${price} without the code`} style={{ justifyContent: 'center' }}>
-                  <Text style={[type.heading, { fontSize: 30, lineHeight: 38, color: colors.muted }]}>{price}</Text>
+                <View accessibilityLabel={applied ? `Was ${wallet.wasPrice}` : `${price} without the code`} style={{ justifyContent: 'center' }}>
+                  <Text style={[type.heading, { fontSize: 30, lineHeight: 38, color: colors.muted }]}>{wallet.wasPrice}</Text>
                   <View style={{ position: 'absolute', left: -4, right: -4, height: 3, borderRadius: 2, backgroundColor: colors.coral, transform: [{ rotate: '-14deg' }] }} />
                 </View>
               ) : null}
@@ -139,7 +139,7 @@ export default function Payment() {
             {treat ? <Text style={[type.regular, { fontSize: 13, color: colors.muted, marginTop: -2 }]}>{treat}</Text> : null}
             {offer ? (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{web && offerUsed ? `${offer.code} already used (once per person)` : `${offer.percent}% off${web ? ', already taken off' : ''}`}</Text>
+                <Text style={[type.bold, { fontSize: 13, color: colors.coral }]}>{web && offerUsed ? `${offer.code} already used (once per person)` : `${offer.percent}% off${web ? ', already taken off' : applied ? ', applied' : ''}`}</Text>
                 {web ? null : <CodeTag code={offer.code} size={11} />}
               </View>
             ) : null}
@@ -174,7 +174,7 @@ export default function Payment() {
             {`Charged once, in US dollars (${offerPrice ?? price}), by Razorpay, our payment provider. Your bank may add a currency conversion fee. No subscription. By paying, you agree to our Terms of Use and Refund Policy.`}
           </Text>
         </>
-      ) : offer ? (
+      ) : offer && !applied ? (
         <>
           <Button label={copied && busy === 'code' ? 'Code copied. Paste it in the next box' : offerPrice ? `Pay ${offerPrice} with ${offer.code}` : `Use ${offer.code}: ${offer.percent}% off`} trackAs="Pay with code" busy={busy === 'code' && !copied} done={done === 'code'} disabled={(busy !== null && busy !== 'code') || done === 'buy'} onPress={() => pay('code')} style={{ marginTop: 22 }} />
           <Button label={`Pay ${price} without the code`} trackAs="Pay full price" variant="ghost" size="md" busy={busy === 'buy'} done={done === 'buy'} disabled={(busy !== null && busy !== 'buy') || done === 'code'} onPress={() => pay('buy')} style={{ marginTop: 10 }} />

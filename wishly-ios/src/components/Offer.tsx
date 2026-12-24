@@ -57,20 +57,21 @@ export function OfferCard({ style }: { style?: ViewStyle }) {
 }
 
 export function OfferStrip({ style }: { style?: ViewStyle }) {
-  const { offer } = useWallet()
+  const { offer, offerApplied } = useWallet()
   if (!offer) return null
   return (
     <View
       accessible
-      accessibilityLabel={`${offer.percent}% off your song with code ${offer.code}, used when you pay.`}
+      accessibilityLabel={`${offer.percent}% off your song with code ${offer.code}, ${offerApplied ? 'already applied' : 'used when you pay'}.`}
       style={[{ height: 84, borderRadius: 18, backgroundColor: CHRISTMAS ? colors.surface : colors.butter, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, style]}
     >
       <Image source={CHRISTMAS ? CHRISTMAS_GIFTS : GIFT} contentFit={CHRISTMAS ? 'cover' : 'contain'} style={{ width: 84, height: 84, backgroundColor: colors.teal }} accessibilityIgnoresInvertColors />
       <View style={{ flex: 1, paddingHorizontal: 14 }}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={[type.heading, { fontSize: 18, color: colors.ink }]}>{offer.percent}% off your song</Text>
         <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={[type.regular, { fontSize: 13, color: colors.ink }]}>Use code</Text>
+          {offerApplied ? null : <Text style={[type.regular, { fontSize: 13, color: colors.ink }]}>Use code</Text>}
           <CodeTag code={offer.code} size={12} />
+          {offerApplied ? <Text style={[type.regular, { fontSize: 13, color: colors.ink }]}>applied</Text> : null}
         </View>
       </View>
     </View>

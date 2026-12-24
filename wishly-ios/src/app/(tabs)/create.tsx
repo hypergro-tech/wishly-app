@@ -387,7 +387,7 @@ function CreateForm() {
                 {todo.length > 0
                   ? `Still to add: ${todo.map((n) => n.label).join(', ')}`
                   : wallet.offer && wallet.offerPrice
-                    ? merry(`🎅 Santa slashed it: ${wallet.offerPrice} instead of ${wallet.price('song').label} with ${wallet.offer.code}`, `${wallet.offerPrice} with ${wallet.offer.code} · ready in minutes`)
+                    ? merry(`🎅 Santa slashed it: ${wallet.offerPrice} instead of ${wallet.wasPrice} with ${wallet.offer.code}`, `${wallet.offerPrice} with ${wallet.offer.code} · ready in minutes`)
                     : `From ${wallet.price('song').label} · ready in minutes`}
               </Body>
             </Animated.View>

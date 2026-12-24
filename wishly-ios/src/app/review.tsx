@@ -13,6 +13,7 @@ import { LyricsPreview } from '@/components/LyricsPreview'
 import { Needed, useJump, warn, type Pointing } from '@/components/Needed'
 import { OfferStrip } from '@/components/Offer'
 import { GARLAND_DROP, Garland } from '@/components/Season'
+import { CheckIcon } from '@/components/icons'
 import { Accent, Body, Button, Card, CheckCircle, Footer, SpeakPill, success, tap } from '@/components/ui'
 import { CORE_PACKAGE, EXTRAS, MOODS, OCCASION_TONES, formatPrice, takesNote, takesSongLine } from '@/lib/catalog'
 import { filledMemories, useDraft } from '@/lib/draft'
@@ -90,7 +91,7 @@ export default function Review() {
   // Sign-in is asked here, once, so the song is saved to an account. Then,
   // with no songs left, the plans screen; the song is placed as soon as both
   // are done.
-  function create(how: 'buy' | 'code' = wallet.offer ? 'code' : 'buy') {
+  function create(how: 'buy' | 'code' = wallet.offer && !wallet.offerApplied ? 'code' : 'buy') {
     if (user) return pay(user, how)
     setAfterSignIn((buyer: User) => pay(buyer, how))
     router.push({ pathname: '/sign-in', params: { name: r.name } })
@@ -308,26 +309,35 @@ export default function Review() {
           // Roomier when paying (Kakuli, 18 Dec 2026: "too congested"): the
           // price on its own line, a full-width button, then a quiet link.
           <View>
-            <View accessible accessibilityLabel={`${wallet.offerPrice} with ${wallet.offer?.code}, was ${full}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View accessible accessibilityLabel={`${wallet.offerPrice} with ${wallet.offer?.code}, was ${wallet.wasPrice}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
                 <Text style={[type.heading, { fontSize: 30, lineHeight: 34, color: colors.text }]}>{wallet.offerPrice}</Text>
-                <Text style={[type.regular, { fontSize: 16, color: colors.muted, textDecorationLine: 'line-through' }]}>{full}</Text>
+                <Text style={[type.regular, { fontSize: 16, color: colors.muted, textDecorationLine: 'line-through' }]}>{wallet.wasPrice}</Text>
               </View>
-              <Text style={[type.regular, { fontSize: 14, color: colors.muted }]}>
-                with <Text style={[type.bold, { color: colors.coral }]}>{wallet.offer?.code}</Text>
-              </Text>
+              {wallet.offerApplied ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <CheckIcon size={15} color={colors.green} />
+                  <Text style={[type.regular, { fontSize: 14, color: colors.text }]}>
+                    <Text style={[type.bold, { color: colors.coral }]}>{wallet.offer?.code}</Text> applied
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[type.regular, { fontSize: 14, color: colors.muted }]}>
+                  with <Text style={[type.bold, { color: colors.coral }]}>{wallet.offer?.code}</Text>
+                </Text>
+              )}
             </View>
             <Button
               label={copied && paying === 'code' ? 'Code copied. Paste it in the next box' : `Pay ${wallet.offerPrice} & create`}
-              trackAs="Pay with code"
-              disabled={!canCreate || paying === 'buy'}
+              trackAs={wallet.offerApplied ? 'Pay, code applied' : 'Pay with code'}
+              disabled={!canCreate || (paying === 'buy' && !wallet.offerApplied)}
               onLockedPress={showMissing}
-              busy={placing || (paying === 'code' && !copied)}
+              busy={placing || (paying === 'code' && !copied) || (wallet.offerApplied && paying === 'buy')}
               done={placed}
-              onPress={() => create('code')}
+              onPress={() => create(wallet.offerApplied ? 'buy' : 'code')}
               style={{ marginTop: 14 }}
             />
-            <Pressable ph-label="Pay without the code"
+            {wallet.offerApplied ? null : <Pressable ph-label="Pay without the code"
               accessibilityRole="button"
               disabled={paying !== null || placing}
               onPress={() => { if (canCreate) { tap(); create('buy') } else showMissing() }}
@@ -337,7 +347,7 @@ export default function Review() {
               <Text style={[type.regular, { fontSize: 14, color: colors.muted, textDecorationLine: 'underline', opacity: paying === 'buy' ? 0.5 : 1 }]}>
                 {paying === 'buy' ? 'Opening Apple’s payment…' : `Pay ${full} without the code`}
               </Text>
-            </Pressable>
+            </Pressable>}
           </View>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>

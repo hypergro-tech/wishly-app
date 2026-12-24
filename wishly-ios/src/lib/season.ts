@@ -1,10 +1,19 @@
-// The Christmas look (Kakuli, 18 Dec 2026). It shows on its own until the end of Christmas Day on the buyer's phone, then
-// the everyday look is back the next time the app opens. No update is needed.
-const FROM = new Date(2026, 11, 1)
-const UNTIL = new Date(2026, 11, 26) // the first moment after Christmas Day
+import { Platform, Settings } from 'react-native'
 
-const now = new Date()
-export const CHRISTMAS = now >= FROM && now < UNTIL
+// The Christmas look (Kakuli, 18 Dec 2026). It stays until we end it (Kakuli, 25 Dec
+// 2026): SEASON in base44/shared/season.ts, which reaches the phone with getCredits.
+// The colours are picked once, as the app opens, so a change shows the next time it
+// opens. It's kept where it can be read straight away, before the first screen.
+const KEY = 'wishly.season'
+const web = Platform.OS === 'web' && typeof localStorage !== 'undefined'
+const saved: unknown = Platform.OS === 'ios' ? Settings.get(KEY) : web ? localStorage.getItem(KEY) : null
+export const CHRISTMAS = saved !== 'everyday'
+
+export function rememberSeason(season?: string) {
+  if (season !== 'christmas' && season !== 'everyday') return
+  if (Platform.OS === 'ios') Settings.set({ [KEY]: season })
+  else if (web) localStorage.setItem(KEY, season)
+}
 
 // Which Christmas look. Kakuli chose red on 18 Dec 2026; green is kept as a fallback:
 // - 'red': Home is a wrapped gift, deep red with a gold bow and falling snow.

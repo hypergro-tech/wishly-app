@@ -60,6 +60,14 @@ export function offerAmount(code: string, currency: string, amount: number, perc
   return Math.round(amount * (100 - percent)) / 100
 }
 
+// The full price behind an offer price Apple already charges ("USD", 2 → 4), or null when
+// `amount` isn't one: the App Store price hasn't changed there yet.
+export function fullAmount(code: string, currency: string, amount: number): number | null {
+  if (code !== 'CHRISTMAS50' || CHRISTMAS50[`${currency}:${amount}`] != null) return null
+  const full = Object.entries(CHRISTMAS50).find(([k, v]) => k.startsWith(`${currency}:`) && v === amount)
+  return full ? Number(full[0].slice(currency.length + 1)) : null
+}
+
 // `n` written the way Apple wrote `label` (same symbol, separators and decimals), so the
 // offer sits next to Apple's price without looking different: "₹399.00" → "₹199.00",
 // "4,00 €" → "2,00 €". Null when the label has no number to copy.

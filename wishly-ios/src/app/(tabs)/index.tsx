@@ -170,7 +170,7 @@ export default function Home() {
           <Squish ph-label="Home: Santa card"
             accessibilityRole="button"
             accessibilityLabel={wallet.offer && wallet.offerPrice
-              ? `Christmas offer: ${wallet.offerPrice} a song instead of ${wallet.price('song').label}, with code ${wallet.offer.code}. One correction round included.`
+              ? `Christmas offer: ${wallet.offerPrice} a song instead of ${wallet.wasPrice}, with code ${wallet.offer.code}. One correction round included.`
               : 'Ho ho ho! Make a Christmas song for someone you love.'}
             to={0.97}
             onPress={() => { tap(); startFor('Christmas') }}
@@ -180,7 +180,7 @@ export default function Home() {
             {wallet.offer && wallet.offerPrice ? (
               <>
                 <Text style={[type.bold, { marginTop: 2, fontSize: 16, color: colors.onPage, textAlign: 'center' }]}>
-                  🎄 <Text style={{ textDecorationLine: 'line-through', fontWeight: '400', color: colors.onPageMuted }}>{wallet.price('song').label}</Text> {wallet.offerPrice} a song with {wallet.offer.code} 🎁
+                  🎄 <Text style={{ textDecorationLine: 'line-through', fontWeight: '400', color: colors.onPageMuted }}>{wallet.wasPrice}</Text> {wallet.offerPrice} a song with {wallet.offer.code} 🎁
                 </Text>
                 <Text style={[type.regular, { marginTop: 3, fontSize: 13, color: colors.onPageMuted, textAlign: 'center' }]}>One free correction in the stocking too</Text>
               </>

@@ -23,7 +23,8 @@ import { measurePurchase } from '@/lib/measure'
 import { useSession } from '@/api/session'
 import { CURRENCY, SONGS_PER_MONTH, formatPrice, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
-import { offerAmount, priceLike } from '@/lib/offerPrices'
+import { fullAmount, offerAmount, priceLike } from '@/lib/offerPrices'
+import { rememberSeason } from '@/lib/season'
 import { rememberOffer } from '@/lib/reminders'
 
 // expo-iap is native code: only in the iPhone app, never the web preview.
@@ -72,10 +73,12 @@ type Credits = {
   // they've used it; `offer_used` says they have, so the code won't apply again.
   offer?: Offer | null
   offer_used?: boolean
+  season?: string // the look to wear from the next open (lib/season)
 }
 
 // An App Store offer code for one song. `ends` is when it stops (an ISO time).
-export type Offer = { code: string; percent: number; ends?: string }
+// `applied`: Apple's own price already has it off, so there is no code to paste.
+export type Offer = { code: string; percent: number; ends?: string; applied?: boolean }
 
 // Testing without the App Store (the simulator, the web preview): the offer as
 // buyers will see it, to check the design. Never in the released app.
@@ -87,6 +90,8 @@ export class PurchaseCancelled extends Error {}
 export class SignInFirst extends Error {}
 
 const call = async (name: string, body: object = {}) => (await b44().functions.invoke(name, body)).data as Credits
+// `applied` tells the backend this version can show the code as already applied.
+const getCredits = () => call('getCredits', WEB_PAY ? {} : { applied: true })
 
 type Saved = {
   plan: { id: Exclude<PlanId, 'song'>; since: string } | null
@@ -151,6 +156,10 @@ type Wallet = {
   // What the song costs with the code ("$2"), or null where Apple's own
   // rounding could make it differ a little from this sum.
   offerPrice: string | null
+  // The price before the offer, to cross out next to offerPrice.
+  wasPrice: string
+  // The code is already off Apple's price: nothing to paste, just pay.
+  offerApplied: boolean
   // They've used the offer already: it still shows, but the code won't apply again.
   offerUsed: boolean
   // One song with the offer code: copies the code, opens Apple's code sheet,
@@ -185,8 +194,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     // Signed out, getCredits still says whether Wishly is launched.
     if (!realSongs) return null // demo mode: test purchases only
-    const next = await call('getCredits').catch(() => null)
+    const next = await getCredits().catch(() => null)
     setCredits(next)
+    rememberSeason(next?.season)
     return next as Credits | null
   }, [])
 
@@ -294,7 +304,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       // webhook saves it too, so look for the song for a few seconds.
       for (let i = 0; i < 4; i++) {
         await wait(2500)
-        const next = await call('getCredits').catch(() => null)
+        const next = await getCredits().catch(() => null)
         if (next && next.songs_left > before) return setCredits(next)
       }
       throw new PaidNotCounted('Paid, not counted yet')
@@ -334,7 +344,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const found = await IAP.getAvailablePurchases().catch(() => [])
       for (const p of found) await settle(p).catch(() => {})
     }
-    const next = await call('getCredits').catch(() => null)
+    const next = await getCredits().catch(() => null)
     if (next) setCredits(next)
     if ((next?.songs_left ?? 0) <= before && !arrived) throw new PurchaseCancelled()
     const full = prices.song ?? usPrice('song')
@@ -347,7 +357,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (WEB_PAY) {
       // Nothing to fetch from a store: the backend already has every payment.
       if (!userRef.current) throw new SignInFirst('Sign in first')
-      const next = await call('getCredits')
+      const next = await getCredits()
       setCredits(next)
       return Boolean(next?.plan || next?.singles)
     }
@@ -355,7 +365,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!userRef.current) throw new SignInFirst('Sign in first')
       const found = await IAP.getAvailablePurchases()
       for (const p of found) await settle(p).catch(() => {})
-      const next = await call('getCredits')
+      const next = await getCredits()
       setCredits(next)
       return Boolean(next?.plan || next?.singles)
     }
@@ -389,10 +399,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   // Real purchases: Apple's store in the iPhone app, Razorpay on the website.
   const payOn = storeOn || WEB_PAY
+  const songPrice = prices.song ?? usPrice('song')
+  // Applied only where Apple really charges the offer price; anywhere the price
+  // hasn't changed yet, the code still does the work.
+  const was = credits?.offer?.applied && songPrice.amount != null ? fullAmount(credits.offer.code, songPrice.currency, songPrice.amount) : null
   // The reminders mention the code only while it's theirs to use.
   // Reminders only mention the code while it still works for them.
-  const offerNow = payOn && credits?.required === true && !credits.offer_used ? credits.offer ?? null : null
-  const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}:${offerNow.ends ?? ''}` : ''
+  const offerNow = payOn && credits?.required === true && credits.offer && (was != null || !credits.offer_used) ? { ...credits.offer, applied: was != null } : null
+  const offerKey = offerNow ? `${offerNow.code}:${offerNow.percent}:${offerNow.ends ?? ''}:${offerNow.applied ?? ''}` : ''
   useEffect(() => {
     if (credits) rememberOffer(offerNow)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -402,7 +416,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const launched = credits?.required === true
   const real = payOn && credits
   const offer = real && launched ? credits.offer ?? null : SAMPLE
-  const songPrice = prices.song ?? usPrice('song')
+  // Written like Apple's own label for this country.
+  const like = (n: number) => songPrice.currency === CURRENCY && Number.isInteger(n) ? formatPrice(n) : priceLike(songPrice.label, n) ?? formatPrice(n, songPrice.currency)
   const value: Wallet = {
     ready,
     plan: real ? (credits.plan ? { id: credits.plan.id, since: credits.plan.since } : null) : saved.plan,
@@ -430,11 +445,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     },
     price: (id) => prices[id] ?? usPrice(id),
     offer,
-    offerUsed: Boolean(real && launched && credits.offer_used),
+    offerApplied: offer != null && was != null,
+    wasPrice: was != null ? like(was) : songPrice.label,
+    offerUsed: Boolean(was == null && real && launched && credits.offer_used),
     // Each country's own offer price, as Apple will charge it (lib/offerPrices).
-    offerPrice: offer && songPrice.amount != null ? (() => {
+    offerPrice: offer && was != null ? like(songPrice.amount!) : offer && songPrice.amount != null ? (() => {
       const n = offerAmount(offer.code, songPrice.currency, songPrice.amount, offer.percent)
-      return n == null ? null : songPrice.currency === CURRENCY && Number.isInteger(n) ? formatPrice(n) : priceLike(songPrice.label, n) ?? formatPrice(n, songPrice.currency)
+      return n == null ? null : like(n)
     })() : null,
     redeemSong,
   }

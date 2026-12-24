@@ -41,7 +41,7 @@ export type State = {
   ordered: boolean
   atPayment: boolean
   preview: boolean // its lyrics were read before paying
-  offer: { code: string; percent: number; ends?: string } | null
+  offer: { code: string; percent: number; ends?: string; applied?: boolean } | null
   made: string[]
 }
 
@@ -54,9 +54,10 @@ const OCCASION_TEXT: Record<(typeof ROTATION)[number], Reminder> = {
 // The offer, if it will still be on at that time.
 const offerAt = (s: State, at: Date) => (s.offer && (!s.offer.ends || +at < Date.parse(s.offer.ends)) ? s.offer : null)
 
-const codeText = (offer: { code: string; percent: number }): Reminder => ({
+// `applied`: the code is already off the price, so there's nothing to type.
+const codeText = (offer: { code: string; percent: number; applied?: boolean }): Reminder => ({
   title: `Your song is ${offer.percent}% off 🎁`,
-  body: `Use code ${offer.code} when you pay, and make someone’s day with a song.`,
+  body: offer.applied ? `${offer.code} is already applied. Make someone’s day with a song.` : `Use code ${offer.code} when you pay, and make someone’s day with a song.`,
 })
 
 function continueText(s: State): Reminder {
@@ -73,7 +74,7 @@ export function plan(s: State, now = new Date()): Planned[] {
   if (!s.ordered) {
     if (s.atPayment) {
       out.push({ at: friendly(now, 2 / 24), rank: 0, title: `${s.name}’s song is one step away 🎵`, body: s.preview ? 'Your lyrics are ready. Tap to hear them sung.' : 'Everything’s filled in. Tap to finish it.' })
-      out.push({ at: friendly(now, 1), rank: 0, ...(offerAt(s, friendly(now, 1)) ? { title: `${s.offer!.percent}% off ${s.name}’s song 🎁`, body: `Use code ${s.offer!.code} when you pay.` } : { title: `${s.name} would love this 💛`, body: 'Finish the song and hear their name sung.' }) })
+      out.push({ at: friendly(now, 1), rank: 0, ...(offerAt(s, friendly(now, 1)) ? { title: `${s.offer!.percent}% off ${s.name}’s song 🎁`, body: s.offer!.applied ? `${s.offer!.code} is already applied. Tap to finish it.` : `Use code ${s.offer!.code} when you pay.` } : { title: `${s.name} would love this 💛`, body: 'Finish the song and hear their name sung.' }) })
       out.push({ at: friendly(now, 3), rank: 0, title: `Still thinking about ${s.name}’s song?`, body: 'It’s saved just as you left it. Finish it in a minute.' })
     } else if (s.started) {
       out.push({ at: friendly(now, 1), rank: 2, ...continueText(s) })
