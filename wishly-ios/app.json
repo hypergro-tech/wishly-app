@@ -3,7 +3,7 @@
     "name": "Wishly",
     "slug": "wishly",
     "owner": "hypergro",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wishly",
@@ -17,6 +17,20 @@
       },
       "runtimeVersion": {
         "policy": "appVersion"
+      },
+      "infoPlist": {
+        "NSUserTrackingUsageDescription": "This helps us see which ads bring people to Wishly, and show our ads to people more likely to want them.",
+        "SKAdNetworkItems": [
+          {
+            "SKAdNetworkIdentifier": "cstr6suwn9.skadnetwork"
+          },
+          {
+            "SKAdNetworkIdentifier": "v9wttpbfk9.skadnetwork"
+          },
+          {
+            "SKAdNetworkIdentifier": "n38lu8286q.skadnetwork"
+          }
+        ]
       }
     },
     "android": {
@@ -51,6 +65,29 @@
       "expo-image",
       "expo-status-bar",
       "expo-iap",
+      "@react-native-firebase/app",
+      [
+        "@react-native-firebase/analytics",
+        {
+          "ios": {
+            "googleAppMeasurementOnDeviceConversion": true
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "This helps us see which ads bring people to Wishly, and show our ads to people more likely to want them."
+        }
+      ],
       [
         "react-native-fbsdk-next",
         {

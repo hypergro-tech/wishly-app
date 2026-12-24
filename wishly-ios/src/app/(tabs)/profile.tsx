@@ -12,6 +12,7 @@ import { ChevronRightIcon } from '@/components/icons'
 import { GARLAND_ROOM, Garland } from '@/components/Season'
 import { Body, Button, Title, tap } from '@/components/ui'
 import { SONGS_PER_MONTH, planById } from '@/lib/catalog'
+import { canMeasure, measuring, setMeasuring } from '@/lib/measure'
 import { remindersOff, sendTestNotification, setRemindersOff } from '@/lib/notifications'
 import { HELP, LEGAL, openSitePage } from '@/lib/site'
 import { useInstall } from '@/lib/pwa'
@@ -32,6 +33,9 @@ export default function Profile() {
   // Reminders and offers (lib/reminders): on unless they turn them off here.
   const [reminders, setReminders] = useState(true)
   useEffect(() => { remindersOff().then((off) => setReminders(!off)) }, [])
+  // Google Ads measurement and Clarity (lib/measure).
+  const [measured, setMeasured] = useState(false)
+  useEffect(() => { measuring().then(setMeasured) }, [])
   const plan = wallet.plan ? planById(wallet.plan.id) : null
   // The website: no App Store to restore from, and no phone notifications or
   // reminders (they're the iPhone's), so those rows stay in the app only.
@@ -159,6 +163,20 @@ export default function Profile() {
               accessibilityLabel="Reminders and offers"
             />
           </View>
+          {canMeasure && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: shade(0.06) }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[type.regular, { fontSize: 16, color: colors.text }]}>Share app usage</Text>
+                <Text style={[type.regular, { marginTop: 2, fontSize: 13, color: colors.muted }]}>Helps us see which ads work. Never names or lyrics.</Text>
+              </View>
+              <Switch
+                value={measured}
+                onValueChange={(on) => { tap(); setMeasured(on); setMeasuring(on) }}
+                trackColor={{ true: colors.coral, false: shade(0.2) }}
+                accessibilityLabel="Share app usage"
+              />
+            </View>
+          )}
           <Row label="Notifications" detail="iPhone Settings" onPress={() => Linking.openSettings()} />
           {/* For testing: finds out why "your song is ready" doesn't arrive.
               Hidden once Wishly is launched (base44/shared/launch.ts). */}

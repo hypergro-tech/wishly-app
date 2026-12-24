@@ -19,6 +19,7 @@ import { AppState, Platform } from 'react-native'
 
 import { b44, realSongs } from '@/api/base44Client'
 import { adPurchase } from '@/lib/adEvents'
+import { measurePurchase } from '@/lib/measure'
 import { useSession } from '@/api/session'
 import { CURRENCY, SONGS_PER_MONTH, formatPrice, planById, usPrice, type PlanId, type Price } from '@/lib/catalog'
 import { wait } from '@/lib/motion'
@@ -196,6 +197,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!userRef.current || !p.purchaseToken) throw new SignInFirst('Sign in first')
     const next = await call('recordPurchase', { signed: p.purchaseToken })
     if ((next as unknown as { error?: string })?.error) throw new Error((next as unknown as { error: string }).error)
+    if (p.productId === SONG_SKU) await measurePurchase(p.transactionId)
     await IAP!.finishTransaction({ purchase: p, isConsumable: p.productId === SONG_SKU })
     setCredits(next)
   }, [])

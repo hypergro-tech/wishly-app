@@ -1,4 +1,4 @@
-// Calls to Gemini: Gemini 4 Argon writes the lyrics, suggests spellings and
+// Calls to Gemini: Gemini 4 Carbon writes the lyrics, suggests spellings and
 // listens for the name; Lyria sings. Backend functions only: the key comes from
 // Base44 secrets.
 
@@ -6,7 +6,13 @@
 export const cleanKey = (key?: string) => key?.trim().replace(/^["']|["']$/g, '').trim() || undefined
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models'
-const ARGON = 'gemini-4-argon'
+// Google sends requests for the older gemini-4-argon to Carbon since 15 Dec 2026,
+// where it thinks at "medium": lyrics took over 95 s in 3 of 4 tests (24 Dec).
+// At "low", 15 of 16 took 4 to 8 s, and names were heard just as well.
+const CARBON = 'gemini-4-carbon'
+const QUICK = { thinkingConfig: { thinkingLevel: 'low' } }
+// An answer normally comes within 10 s; now and then one stalls, so ask again.
+const STALLED: CallOpts = { timeoutMs: 40_000 }
 
 // `timeoutMs` (optional) gives up on an answer that hasn't come by then and
 // tries again, as for a server error. Without it a call waits as long as it
@@ -48,7 +54,7 @@ Return JSON with:
 - "said": how the name is normally pronounced, as stressed syllables like "shi-VAWN"
 - "spellings": 4 different ONE-WORD respellings (letters only, no hyphens, no spaces, no accents) that an American reader would naturally pronounce exactly that way, best first
 - "heard_as": up to 8 ways a listener might write the name if they heard it pronounced correctly (include the real spelling)`
-  const res = await gemini(ARGON, key, ask, { responseMimeType: 'application/json', temperature: 0.4 })
+  const res = await gemini(CARBON, key, ask, { responseMimeType: 'application/json', ...QUICK }, [], STALLED)
   return JSON.parse(textOf(res))
 }
 
@@ -67,7 +73,7 @@ export async function writeLyrics(prompt: string, schema: object, name: string |
 
 ${use}, in no more than 100 words, all in English. Reply only with JSON matching this schema:
 ${JSON.stringify(schema)}`
-  const res = await gemini(ARGON, key, ask, { responseMimeType: 'application/json', temperature: 0.9 }, [], opts)
+  const res = await gemini(CARBON, key, ask, { responseMimeType: 'application/json', ...QUICK }, [], { ...STALLED, ...opts })
   const written = JSON.parse(textOf(res))
   if (typeof written?.lyrics !== 'string') return written
   return { title: written.title, sections: parseLyrics(written.lyrics) }
@@ -107,13 +113,13 @@ export async function sing(prompt: string, key: string): Promise<Uint8Array<Arra
 }
 
 // What a listener hears, as text. Not told the name, so it can't be led.
-// Gemini 3.5 Transcribe returns nothing for singing, so Argon listens: on 19
-// saved songs it matched the known answer 18 times (1 Nov 2026).
+// Gemini 3.5 Transcribe returns nothing for singing, so Carbon listens: on 5
+// saved songs it heard the names as Argon did, a wrongly sung one included (24 Dec 2026).
 export async function listen(audio: Uint8Array<ArrayBuffer>, key: string): Promise<string> {
   let data = ''
   for (let i = 0; i < audio.length; i += 0x8000) data += String.fromCharCode(...audio.subarray(i, i + 0x8000))
   const ask = 'Transcribe every sung word in this song. Write each name the way it sounds to you, spelled the way an American would write what they hear. Do not guess a name from context or fix it to a common spelling. Output only the lyrics you hear.'
-  return textOf(await gemini(ARGON, key, ask, {}, [{ inlineData: { mimeType: 'audio/mpeg', data: btoa(data) } }]))
+  return textOf(await gemini(CARBON, key, ask, QUICK, [{ inlineData: { mimeType: 'audio/mpeg', data: btoa(data) } }], STALLED))
 }
 
 // When the singing starts, in seconds from the beginning, or null if it
@@ -124,7 +130,7 @@ export async function vocalStart(audio: Uint8Array<ArrayBuffer>, key: string): P
     let data = ''
     for (let i = 0; i < audio.length; i += 0x8000) data += String.fromCharCode(...audio.subarray(i, i + 0x8000))
     const ask = 'Listen to this song. At what time, in seconds from the start, does the first sung word begin? Reply as JSON: {"first_vocal_seconds": number}'
-    const res = await gemini(ARGON, key, ask, { responseMimeType: 'application/json', temperature: 0 }, [{ inlineData: { mimeType: 'audio/mpeg', data: btoa(data) } }])
+    const res = await gemini(CARBON, key, ask, { responseMimeType: 'application/json', ...QUICK }, [{ inlineData: { mimeType: 'audio/mpeg', data: btoa(data) } }], STALLED)
     const at = Number(JSON.parse(textOf(res)).first_vocal_seconds)
     return Number.isFinite(at) ? at : null
   } catch {

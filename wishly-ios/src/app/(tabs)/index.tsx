@@ -17,6 +17,7 @@ import { HOME_EXAMPLES, type Example } from '@/lib/catalog'
 import { useDraft } from '@/lib/draft'
 import { openPlayer } from '@/lib/flight'
 import { WELCOMED, seen } from '@/lib/once'
+import { shouldAskToMeasure } from '@/lib/measure'
 import { shouldAskWelcome } from '@/lib/notifications'
 import { exampleTrack, usePlayer } from '@/lib/player'
 import { forWhom, orderCover, songTitle } from '@/lib/songs'
@@ -53,7 +54,10 @@ export default function Home() {
   // (lib/notifications). Not over the welcome, and not on the first frame.
   useFocusEffect(useCallback(() => {
     const t = setTimeout(async () => {
-      if ((await seen(WELCOMED)) && (await shouldAskWelcome())) router.push({ pathname: '/notify', params: { kind: 'welcome' } })
+      if (!(await seen(WELCOMED))) return
+      if (await shouldAskWelcome()) router.push({ pathname: '/notify', params: { kind: 'welcome' } })
+      // The next time Home is in front: measuring ads (lib/measure).
+      else if (await shouldAskToMeasure()) router.push('/measure')
     }, 1200)
     return () => clearTimeout(t)
   }, []))

@@ -18,6 +18,7 @@ import { useDesktop } from '@/lib/layout'
 import { AnalyticsProvider } from '@/lib/analytics'
 import { DraftProvider } from '@/lib/draft'
 import { listOrders } from '@/api/orders'
+import { startMeasuring } from '@/lib/measure'
 import { useOpenedNotification } from '@/lib/notifications'
 import { songOrdered, startReminders } from '@/lib/reminders'
 import { PlayerProvider } from '@/lib/player'
@@ -86,6 +87,7 @@ function RootStack() {
   // Quiet notifications, and reminders for anyone who leaves before their
   // first song. Someone whose account already has songs never gets them.
   useEffect(startReminders, [])
+  useEffect(() => { startMeasuring() }, [])
   useEffect(() => {
     if (user) listOrders().then((o) => { if (o.length) songOrdered() }).catch(() => {})
   }, [user])
@@ -132,6 +134,7 @@ function RootStack() {
         <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="sign-in" options={pop({ sheetAllowedDetents: [0.62, 0.95] })} />
         <Stack.Screen name="plans" options={pop({ sheetAllowedDetents: [0.92] })} />
+        <Stack.Screen name="measure" options={{ ...pop({ sheetAllowedDetents: 'fitToContents' }), gestureEnabled: false }} />
         <Stack.Screen name="notify" options={pop({ sheetAllowedDetents: 'fitToContents' })} />
         <Stack.Screen name="gift/[token]" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'none' }} />

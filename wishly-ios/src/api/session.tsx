@@ -27,6 +27,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Platform } from 'react-native'
 
 import { forgetUser, identify, track } from '@/lib/analytics'
+import { measurePerson } from '@/lib/measure'
 import { BASE44_APP_ID, b44, forgetSession, initBase44, isBase44, isGcp, rememberToken, TOKEN_KEY, tokenStore } from './base44Client'
 import { firebaseAuth } from './gcpClient'
 
@@ -89,6 +90,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const after = useRef<((user: User) => void) | null>(null)
   const latest = useRef<User | null>(null) // The signed-in user, before React re-renders.
+
+  useEffect(() => { measurePerson(user && { id: user.id, email: user.email }) }, [user])
 
   useEffect(() => {
     ;(async () => {
@@ -256,6 +259,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await reload(u).catch(() => {})
       if (!u.emailVerified) throw new AuthError('We haven’t seen the confirmation yet. Open the link in the email we sent, then tap again.')
       await u.getIdToken(true) // a fresh token that says the email is confirmed
+      track('signed_up')
       finishFirebase(u)
       return
     }
@@ -266,6 +270,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     try {
       await login(email, password)
+      track('signed_up')
     } catch {
       throw new AuthError('Your email is confirmed, but signing in didn’t work. Try again in a moment.')
     }

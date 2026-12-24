@@ -22,6 +22,8 @@ import { PostHog, PostHogProvider } from 'posthog-react-native'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 
+import { measureEvent, measureScreen } from './measure'
+
 const KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY
 const DEBUG = process.env.EXPO_PUBLIC_POSTHOG_DEBUG === 'true'
 
@@ -78,6 +80,7 @@ export const posthog =
 
 export function track(event: string, properties?: Props) {
   posthog?.capture(event, properties as never)
+  measureEvent(event)
 }
 
 // Something the buyer tried didn't work: which step, and the backend's own
@@ -122,6 +125,7 @@ function ScreenTracker() {
       leave()
       on.current = { name: screen, since: Date.now() }
       posthog?.screen(screen)
+      measureScreen(screen)
     }
     last.current = name
     enter(name)
@@ -137,7 +141,8 @@ function ScreenTracker() {
 
 // Wraps the app: taps are caught here. Goes inside the router so screens can be named.
 export function AnalyticsProvider({ children }: { children: ReactNode }) {
-  if (!posthog) return <>{children}</>
+  // Without PostHog, screens still count for Google Ads (lib/measure).
+  if (!posthog) return <><ScreenTracker />{children}</>
   return (
     <PostHogProvider
       client={posthog}

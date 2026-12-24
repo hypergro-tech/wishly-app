@@ -48,3 +48,6 @@ site/app/
 dist-app/
 # Desktop layout checks (scratch builds)
 dist-desktop/
+
+# Firebase settings (app.config.ts)
+GoogleService-Info.plist

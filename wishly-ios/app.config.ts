@@ -8,6 +8,11 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 export default ({ config }: ConfigContext): ExpoConfig => {
   const token = process.env.FB_CLIENT_TOKEN
   if (!token && process.env.EAS_BUILD) throw new Error('FB_CLIENT_TOKEN is not set for this EAS build')
+  // Firebase's settings file for Google Ads measurement. Kept out of this
+  // public repository: a git-ignored file on this Mac, and an EAS file
+  // variable (GOOGLE_SERVICES_PLIST) for cloud builds.
+  const googleServicesFile = process.env.GOOGLE_SERVICES_PLIST ?? './GoogleService-Info.plist'
+  if (!process.env.GOOGLE_SERVICES_PLIST && process.env.EAS_BUILD) throw new Error('GOOGLE_SERVICES_PLIST is not set for this EAS build')
   const plugins = (config.plugins ?? []).map((p) =>
     Array.isArray(p) && p[0] === 'react-native-fbsdk-next' ? [p[0], { ...p[1], clientToken: token ?? '' }] : p,
   ) as ExpoConfig['plugins']
@@ -16,5 +21,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // `expo export` writes assets, so iPhone builds and updates never see it.
   const baseUrl = process.env.WISHLY_WEB_BASE
   const experiments = baseUrl ? { ...config.experiments, baseUrl } : config.experiments
-  return { ...config, plugins, experiments } as ExpoConfig
+  return { ...config, ios: { ...config.ios, googleServicesFile }, plugins, experiments } as ExpoConfig
 }

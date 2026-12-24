@@ -18,10 +18,12 @@ Change all three together.
 | Lyrics written before paying (LyricPreview): names, occasion, lyrics | Show the lyrics first, then sing the same words | Base44; Google Gemini | Until the account is deleted |
 | App usage: screens, time per screen, button labels, failed steps, crashes, phone model (browser on the website), app version, Base44 user id | Find what's confusing or broken | PostHog (US) | Up to a year |
 | Screen recordings (iPhone app, from 1.0.3): how screens look and where people tap, with all text and text boxes hidden on the phone; no console logs or network requests | See where people get stuck | PostHog (US) | Up to 90 days |
+| Ad measurement (iPhone app, from 1.0.9): install, app opens, screens, sign-in, lyrics shown, checkout started, purchase with price, song ordered and approved; account id; advertising id only after Apple's Allow; email matched on the phone only | See which ads bring people who buy | Google (Firebase Analytics, Google Ads) | Set in Google Analytics (check: 2 or 14 months) |
+| Screen recordings in Clarity (iPhone app, from 1.0.9, only when EXPO_PUBLIC_CLARITY_ID is set; the project must be on Strict masking) | See where people get stuck | Microsoft Clarity | Set by Clarity |
 | Usage counts per function per day | Rate limits on AI calls | Base44 (Usage entity) | Kept; one row per buyer per function per day |
 
-Not collected: location, contacts, photos, camera, microphone, advertising ids,
-tracking across other apps. Analytics never includes what's typed, names, stories,
+Not collected: precise location, contacts, photos, camera, microphone. From 1.0.9 the
+advertising id is read only after Apple's Allow (UK and Europe: also after our own ask). Analytics never includes what's typed, names, stories,
 lyrics or messages (see `src/lib/analytics.tsx`); screen recordings hide all
 text on screen. Set PostHog's recording retention to 90 days to match.
 
@@ -36,7 +38,12 @@ outside the app, and purchase history is already declared, so these answers don'
 - Identifiers: user ID. Linked. App functionality, analytics.
 - Usage data: product interaction. Linked. Analytics.
 - Diagnostics: crash data, other diagnostic data. Linked. App functionality, analytics.
-- Used to track the user: no.
+- From 1.0.9 (published in App Store Connect on 24 Dec 2026):
+  - Added: coarse location (linked; analytics, our own advertising) and other usage data
+    (linked; analytics; Clarity recordings).
+  - User ID, device ID, purchases and product interaction are also for our own advertising.
+- Used to track the user: yes from 1.0.9 (user ID, device ID, coarse location, purchases,
+  product interaction), because of Google Ads. It was no up to 1.0.8.
 
 ## Known gap
 

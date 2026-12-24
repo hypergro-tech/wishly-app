@@ -107,7 +107,7 @@ export function LyricsPreview({ brief, name, allowed, onPreview, onFailed }: {
       <Card style={{ marginTop: 12, alignItems: 'center', paddingVertical: 30, gap: 12 }}>
         <ActivityIndicator color={colors.coral} />
         <Accent style={{ textAlign: 'center' }}>Writing {name}’s song…</Accent>
-        <Body muted size={13} style={{ textAlign: 'center' }}>This takes about 15 seconds.</Body>
+        <Body muted size={13} style={{ textAlign: 'center' }}>This can take a little while. Please keep this open.</Body>
       </Card>
     )
   }
